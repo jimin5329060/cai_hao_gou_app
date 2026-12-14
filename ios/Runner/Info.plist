@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>菜好购</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -45,6 +45,36 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- iOS 26 SDK 起强制要求 UIScene 生命周期，否则启动即被系统拦截 -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneDelegateClassName</key>
+					<string>FlutterSceneDelegate</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<!-- iOS 14+ 本地网络权限：真机访问 192.168.x.x 后端必须声明用途，否则系统直接拒绝连接 -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>需要访问局域网内的菜好购服务器，以获取菜品、下单和订单数据</string>
+	<!-- 调试期 Flutter 通过 Bonjour 注册 Dart VM Service，未声明服务类型会被系统拒绝注册 -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_dartVmService._tcp</string>
+	</array>
 	<!-- 开发期允许通过 http 访问本机/局域网后端；上线切 https 后可移除 -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

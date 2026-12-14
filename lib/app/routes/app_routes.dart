@@ -8,4 +8,13 @@ class AppRoutes {
 
   /// 启动页（检查后端可用性）
   static const String splash = '/splash';
+
+  /// 登录页
+  static const String login = '/login';
+
+  /// 注册页
+  static const String register = '/register';
+
+  /// 首页（当前为登录后的占位页）
+  static const String home = '/home';
 }

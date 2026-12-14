@@ -4,15 +4,15 @@ import 'package:get/get.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/brand_logo.dart';
 import 'splash_controller.dart';
 
 /// 启动页
 ///
-/// 目前承担两件事：
+/// 目前承担三件事：
 /// 1. 展示品牌标识，作为冷启动的第一屏
 /// 2. 检测后端连通性，并把结果（检测中 / 正常 / 失败 + 原因）显示在底部
-///
-/// 后续接入登录态后，这里会在检测通过后自动跳转到首页或登录页。
+/// 3. 连通后恢复登录态，自动进入首页或登录页
 class SplashPage extends GetView<SplashController> {
   /// 构造启动页
   const SplashPage({super.key});
@@ -28,7 +28,7 @@ class SplashPage extends GetView<SplashController> {
           child: Column(
             children: <Widget>[
               const Spacer(flex: 3),
-              const _BrandLogo(),
+              const BrandLogo(),
               const SizedBox(height: 22),
               const Text(
                 '菜好购',
@@ -55,33 +55,6 @@ class SplashPage extends GetView<SplashController> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// 品牌图标：绿色圆角方块 + 叶子图标
-class _BrandLogo extends StatelessWidget {
-  /// 构造品牌图标
-  const _BrandLogo();
-
-  /// 绘制带柔和投影的绿色圆角方块
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 96,
-      height: 96,
-      decoration: BoxDecoration(
-        color: AppTheme.brandGreen,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: AppTheme.brandGreen.withValues(alpha: 0.28),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: const Icon(Icons.eco_rounded, color: Colors.white, size: 52),
     );
   }
 }
@@ -158,11 +131,11 @@ class _StatusArea extends StatelessWidget {
                   ),
                   child: const Text('重新连接'),
                 ),
-                // 调试包中显示当前请求的后端地址，方便排查「连不上」的原因
-                if (kDebugMode) ...<Widget>[
+                // 非正式包中显示当前环境与请求地址，方便排查「连不上」的原因
+                if (!kReleaseMode) ...<Widget>[
                   const SizedBox(height: 12),
                   Text(
-                    AppConfig.apiBaseUrl,
+                    '${AppConfig.env.label} · ${AppConfig.apiBaseUrl}',
                     style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                   ),
                 ],

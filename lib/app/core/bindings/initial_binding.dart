@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 
+import '../../data/services/auth_service.dart';
+import '../../modules/auth/auth_controller.dart';
 import '../network/api_client.dart';
 
 /// 全局依赖初始化
@@ -9,9 +11,18 @@ import '../network/api_client.dart';
 class InitialBinding extends Bindings {
   /// 注册全局服务
   ///
-  /// 目前只有网络客户端；后续的登录态管理、MQTT 客户端也在这里注册。
+  /// 依赖顺序：ApiClient → AuthService → AuthController。
+  /// 后续的 MQTT 客户端也在这里注册。
   @override
   void dependencies() {
     Get.put<ApiClient>(ApiClient(), permanent: true);
+    Get.put<AuthService>(
+      AuthService(Get.find<ApiClient>()),
+      permanent: true,
+    );
+    Get.put<AuthController>(
+      AuthController(Get.find<AuthService>()),
+      permanent: true,
+    );
   }
 }
