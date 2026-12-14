@@ -1,0 +1,36 @@
+name: changhaogou
+description: "菜好购 - 面向年轻白领的生鲜电商配送 App"
+# 私有项目，禁止误发布到 pub.dev
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # iOS 风格图标字体（Flutter 模板自带，保留）
+  cupertino_icons: ^1.0.8
+
+  # 状态管理 + 路由 + 依赖注入三合一（GetX）
+  get: ^4.6.6
+
+  # HTTP 网络请求库（负责与 FastAPI 后端通信）
+  dio: ^5.7.0
+
+  # 轻量本地键值存储（保存登录 token，后续也用于缓存用户信息）
+  shared_preferences: ^2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # 官方推荐的 lint 规则集（配置见 analysis_options.yaml）
+  flutter_lints: ^5.0.0
+
+flutter:
+  # 引入 Material 图标字体
+  uses-material-design: true
