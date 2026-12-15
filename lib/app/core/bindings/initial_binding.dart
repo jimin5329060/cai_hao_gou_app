@@ -1,9 +1,13 @@
 import 'package:get/get.dart';
 
 import '../../data/services/auth_service.dart';
+import '../../data/services/cart_service.dart';
 import '../../data/services/dish_service.dart';
+import '../../data/services/order_service.dart';
 import '../../modules/auth/auth_controller.dart';
+import '../../modules/cart/cart_controller.dart';
 import '../../modules/home/home_controller.dart';
+import '../../modules/orders/order_controller.dart';
 import '../../modules/profile/profile_controller.dart';
 import '../mqtt/mqtt_service.dart';
 import '../network/api_client.dart';
@@ -15,10 +19,12 @@ import '../network/api_client.dart';
 class InitialBinding extends Bindings {
   /// 注册全局服务
   ///
-  /// 依赖顺序：ApiClient → AuthService / DishService → AuthController / HomeController
-  /// / ProfileController → MqttService。
+  /// 依赖顺序：ApiClient → AuthService / DishService / CartService / OrderService →
+  /// AuthController / HomeController / CartController / OrderController / ProfileController → MqttService。
   /// HomeController 用 permanent 常驻，便于 MQTT 通知到达时直接调用其
-  /// refreshDishes 刷新列表；ProfileController 常驻以便启动即读取版本号，
+  /// refreshDishes 刷新列表；CartController 常驻并在登录态变化时自动拉取或清空
+  /// 当前账号的服务端购物车；OrderController 常驻并保存当前账号订单列表，
+  /// 登录态变化时清空避免串号；ProfileController 常驻以便启动即读取版本号，
   /// 并把资料修改结果同步回 AuthController；MqttService 把刷新回调注入自身，
   /// 收到后端菜品变更通知后触发刷新，启动即自动订阅（受 MQTT_ENABLED 开关控制）。
   @override
@@ -29,6 +35,8 @@ class InitialBinding extends Bindings {
     // 业务接口服务
     Get.put<AuthService>(AuthService(Get.find<ApiClient>()), permanent: true);
     Get.put<DishService>(DishService(Get.find<ApiClient>()), permanent: true);
+    Get.put<CartService>(CartService(Get.find<ApiClient>()), permanent: true);
+    Get.put<OrderService>(OrderService(Get.find<ApiClient>()), permanent: true);
 
     // 页面/流程控制器
     final AuthController authController = Get.put<AuthController>(
@@ -39,15 +47,39 @@ class InitialBinding extends Bindings {
       HomeController(Get.find<DishService>()),
       permanent: true,
     );
+    // 购物车控制器：常驻，登录态变化时自动拉取/清空当前账号购物车副本
+    final CartController cartController = Get.put<CartController>(
+      CartController(Get.find<CartService>()),
+      permanent: true,
+    );
+    // 订单控制器：常驻，登录态变化时清空旧账号订单，进入「我的订单」时按需拉取
+    final OrderController orderController = Get.put<OrderController>(
+      OrderController(Get.find<OrderService>()),
+      permanent: true,
+    );
+    // 登录、注册、冷启动恢复、退出登录都通过 currentUser 变化统一驱动购物车与订单同步
+    ever(authController.currentUser, (dynamic user) {
+      cartController.onUserChanged(user);
+      orderController.onUserChanged(user);
+    });
     // 「我的」页面控制器：负责昵称修改、头像上传与版本号读取
     Get.put<ProfileController>(
       ProfileController(Get.find<AuthService>(), authController),
       permanent: true,
     );
 
-    // MQTT 实时通知：收到菜品变更消息后调用首页控制器的刷新方法
+    // MQTT 实时通知：菜品上架/编辑/下架后，同时刷新首页菜品列表与购物车，
+    // 让购物车中的实时价格、上下架状态立刻同步（未登录时不请求购物车接口）
+    Future<void> refreshDishData() async {
+      await Future.wait(<Future<void>>[
+        homeController.refreshDishes(),
+        if (authController.currentUser.value != null)
+          cartController.loadCart(),
+      ]);
+    }
+
     Get.put<MqttService>(
-      MqttService(onDishUpdated: homeController.refreshDishes),
+      MqttService(onDishUpdated: refreshDishData),
       permanent: true,
     );
   }

@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../../data/models/dish.dart';
 import '../auth/auth_controller.dart';
+import '../cart/cart_controller.dart';
 import 'home_controller.dart';
 
 /// 首页（菜品列表）
@@ -266,12 +267,106 @@ class HomePage extends StatelessWidget {
                     ),
                   ],
                 ),
+                SizedBox(height: 10.h),
+                _buildCartControl(dish),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// 构建菜品卡片底部的加购/数量控件
+  ///
+  /// 数量来自服务端购物车，由 CartController 的响应式列表驱动；
+  /// 请求进行中禁用按钮防止重复提交；已售罄或达到库存上限时禁用加购。
+  Widget _buildCartControl(Dish dish) {
+    final CartController cart = Get.find<CartController>();
+
+    return Obx(() {
+      final int quantity = cart.quantityOf(dish.id);
+      final bool busy = cart.isMutating.value;
+      final bool soldOut = dish.stock != null && dish.stock! <= 0;
+
+      if (quantity == 0) {
+        return SizedBox(
+          width: double.infinity,
+          height: 30.h,
+          child: FilledButton.tonal(
+            onPressed: busy || soldOut ? null : () => _addToCart(cart, dish),
+            style: FilledButton.styleFrom(
+              padding: EdgeInsets.symmetric(vertical: 4.h),
+              textStyle: TextStyle(fontSize: 12.sp),
+            ),
+            child: Text(soldOut ? '已售罄' : '加入购物车'),
+          ),
+        );
+      }
+
+      final bool reachedStock = dish.stock != null && quantity >= dish.stock!;
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          _cartCircleButton(
+            icon: Icons.remove_circle_outline,
+            enabled: !busy,
+            onTap: () => _changeCartQuantity(cart, dish.id, quantity - 1),
+          ),
+          Text(
+            '$quantity',
+            style: TextStyle(
+              fontSize: 14.sp,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          _cartCircleButton(
+            icon: Icons.add_circle_outline,
+            enabled: !busy && !reachedStock,
+            onTap: () => _changeCartQuantity(cart, dish.id, quantity + 1),
+          ),
+        ],
+      );
+    });
+  }
+
+  /// 购物车步进器的圆形小按钮
+  Widget _cartCircleButton({
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      width: 30.w,
+      height: 30.w,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(),
+        icon: Icon(icon, size: 22.r, color: AppTheme.brandGreen),
+        onPressed: enabled ? onTap : null,
+      ),
+    );
+  }
+
+  /// 加购一份并提示失败原因
+  Future<void> _addToCart(CartController cart, Dish dish) async {
+    final String? error = await cart.addDish(dish);
+    if (error != null) {
+      Get.snackbar('加购失败', error);
+    }
+  }
+
+  /// 修改数量；减到 0 时控制器会自动转为移除
+  Future<void> _changeCartQuantity(
+    CartController cart,
+    int dishId,
+    int quantity,
+  ) async {
+    final String? error = await cart.setQuantity(dishId, quantity);
+    if (error != null) {
+      Get.snackbar('操作失败', error);
+    }
   }
 
   /// 构建菜品图片

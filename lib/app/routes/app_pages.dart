@@ -2,7 +2,9 @@ import 'package:get/get.dart';
 
 import '../modules/auth/login_page.dart';
 import '../modules/auth/register_page.dart';
+import '../modules/cart/checkout_page.dart';
 import '../modules/main/main_page.dart';
+import '../modules/orders/order_list_page.dart';
 import '../modules/splash/splash_binding.dart';
 import '../modules/splash/splash_page.dart';
 import '../modules/webview/webview_page.dart';
@@ -30,8 +32,17 @@ class AppPages {
     ),
     GetPage<dynamic>(
       name: AppRoutes.home,
-      // 登录后的主框架：内含「首页」「我的」两个底部导航 Tab
+      // 登录后的主框架：内含「首页」「购物车」「我的」三个底部导航 Tab
       page: () => const MainPage(),
+    ),
+    GetPage<dynamic>(
+      name: AppRoutes.checkout,
+      page: () => const CheckoutPage(),
+    ),
+    // 我的订单：结算成功后会跳转到这里，也可从「我的」页面进入
+    GetPage<dynamic>(
+      name: AppRoutes.orders,
+      page: () => const OrderListPage(),
     ),
     GetPage<dynamic>(
       name: AppRoutes.agreement,

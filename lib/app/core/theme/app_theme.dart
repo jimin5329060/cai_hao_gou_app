@@ -74,11 +74,14 @@ class AppTheme {
         ),
       ),
       // 主按钮：绿色实心、圆角，高度 48 便于手指点击
+      // 注意：minimumSize 宽度必须用有限值。Size.fromHeight 会把最小宽度设为
+      // 无穷大，按钮放在 Row 等无界宽度约束下会直接布局报错；需要通栏的按钮
+      // 应在使用处用 SizedBox(width: double.infinity) 或外层约束撑满。
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: brandGreen,
           foregroundColor: Colors.white,
-          minimumSize: Size.fromHeight(48.h),
+          minimumSize: Size(64, 48.h),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12.r),
           ),

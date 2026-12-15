@@ -16,7 +16,8 @@ import 'mqtt_config.dart';
 /// 职责：作为 MQTT 订阅者连接云端 EMQX Broker，订阅「菜品变更」主题
 /// （如 `changhaogou-dev/dish/update`）。管理端上架 / 编辑 / 下架 / 重新上架菜品后，
 /// 后端会向该主题发布一条 JSON 通知，本服务解析后通过 [onDishUpdated] 回调
-/// 通知全局单例 [HomeController] 重新拉取菜品列表，实现 App 端自动刷新。
+/// 通知全局刷新（首页菜品列表 + 已登录账号的购物车实时价格/状态），
+/// 实现 App 端自动刷新。
 ///
 /// 设计要点：
 /// 1. 消息只作为「刷新信号」，不直接携带菜品数据，收到后统一再请求一次接口，
@@ -30,8 +31,8 @@ import 'mqtt_config.dart';
 class MqttService extends GetxService {
   /// 构造 MQTT 服务
   ///
-  /// [onDishUpdated] 为菜品变更后的刷新回调，由 InitialBinding 传入
-  /// `HomeController.refreshDishes`，避免本服务直接依赖首页控制器。
+  /// [onDishUpdated] 为菜品变更后的刷新回调，由 InitialBinding 传入，
+  /// 负责刷新首页菜品列表与购物车；本服务不直接依赖具体控制器。
   MqttService({required Future<void> Function() onDishUpdated})
       : _onDishUpdated = onDishUpdated;
 
@@ -299,14 +300,14 @@ class MqttService extends GetxService {
     }
   }
 
-  /// 执行菜品列表刷新回调
+  /// 执行菜品变更后的全局刷新回调
   ///
   /// 独立成方法并吞掉异常：刷新失败只记录日志，不能让异常冒泡到
   /// MQTT 消息流导致监听被取消。
   Future<void> _refreshDishes(String action) async {
     try {
       await _onDishUpdated();
-      debugPrint('[MQTT] 菜品列表刷新完成（action=$action）');
+      debugPrint('[MQTT] 菜品数据刷新完成（action=$action）');
     } catch (error) {
       debugPrint('[MQTT] 菜品列表刷新失败：$error');
     }

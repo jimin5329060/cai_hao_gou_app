@@ -176,20 +176,25 @@ class _RegisterPageState extends State<RegisterPage> {
                   validator: _validateConfirm,
                 ),
                 SizedBox(height: 32.h),
-                Obx(
-                  () => FilledButton(
-                    // 提交中禁用按钮，避免重复注册
-                    onPressed: _auth.isSubmitting.value ? null : _submit,
-                    child: _auth.isSubmitting.value
-                        ? SizedBox(
-                            width: 20.r,
-                            height: 20.r,
-                            child: const CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('注册并登录'),
+                // 注册页主按钮需要通栏展示，外层用无限宽 SizedBox 明确指定，
+                // 不再依赖主题里的无穷大最小宽度
+                SizedBox(
+                  width: double.infinity,
+                  child: Obx(
+                    () => FilledButton(
+                      // 提交中禁用按钮，避免重复注册
+                      onPressed: _auth.isSubmitting.value ? null : _submit,
+                      child: _auth.isSubmitting.value
+                          ? SizedBox(
+                              width: 20.r,
+                              height: 20.r,
+                              child: const CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('注册并登录'),
+                    ),
                   ),
                 ),
                 SizedBox(height: 8.h),

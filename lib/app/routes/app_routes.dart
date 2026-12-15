@@ -15,8 +15,14 @@ class AppRoutes {
   /// 注册页
   static const String register = '/register';
 
-  /// 首页（主框架：底部导航切换 首页 / 我的）
+  /// 首页（主框架：底部导航切换 首页 / 购物车 / 我的）
   static const String home = '/home';
+
+  /// 结算页（从购物车进入，选择送达时间并填写备注后提交订单）
+  static const String checkout = '/checkout';
+
+  /// 我的订单（展示当前登录用户的订单列表与状态）
+  static const String orders = '/orders';
 
   /// 协议网页（WebView 展示用户协议 / 隐私政策）
   ///

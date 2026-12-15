@@ -14,6 +14,7 @@ import 'profile_controller.dart';
 /// 「我的」页面
 ///
 /// 展示当前登录用户信息，并提供市面上常见的个人中心功能：
+/// - 我的订单：查看自己提交的订单列表与最新处理状态
 /// - 头像上传（拍照 / 从相册选择，上传后实时更新首页与我的页）
 /// - 昵称修改（底部弹窗编辑，保存后同步后端与本地缓存）
 /// - 用户协议、隐私政策（打开内置 WebView 展示后端 HTML 页面）
@@ -44,6 +45,11 @@ class ProfilePage extends StatelessWidget {
             SizedBox(height: 16.h),
             // 账号资料相关功能
             _buildGroup(<Widget>[
+              _buildMenuItem(
+                icon: Icons.receipt_long_outlined,
+                title: '我的订单',
+                onTap: () => Get.toNamed(AppRoutes.orders),
+              ),
               _buildMenuItem(
                 icon: Icons.badge_outlined,
                 title: '修改昵称',
