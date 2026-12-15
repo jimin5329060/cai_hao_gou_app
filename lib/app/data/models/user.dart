@@ -1,7 +1,7 @@
 /// 用户信息模型
 ///
 /// 对应后端 `/api/v1/auth/me` 返回的 `UserOut`：
-/// `{id, phone, nickname, role}`。不含密码等敏感字段。
+/// `{id, phone, nickname, avatar, role}`。不含密码等敏感字段。
 class User {
   /// 构造用户信息
   const User({
@@ -9,6 +9,7 @@ class User {
     required this.phone,
     required this.role,
     this.nickname,
+    this.avatar,
   });
 
   /// 用户主键 ID
@@ -19,6 +20,9 @@ class User {
 
   /// 昵称，可能为空
   final String? nickname;
+
+  /// 头像地址（对象存储返回的 URL），未上传头像时为空
+  final String? avatar;
 
   /// 角色：`user` 普通用户 / `admin` 管理员
   final String role;
@@ -43,6 +47,7 @@ class User {
       id: json['id'] as int,
       phone: json['phone'] as String? ?? '',
       nickname: json['nickname'] as String?,
+      avatar: json['avatar'] as String?,
       role: json['role'] as String? ?? 'user',
     );
   }
@@ -53,6 +58,7 @@ class User {
       'id': id,
       'phone': phone,
       'nickname': nickname,
+      'avatar': avatar,
       'role': role,
     };
   }

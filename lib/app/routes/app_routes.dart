@@ -15,6 +15,11 @@ class AppRoutes {
   /// 注册页
   static const String register = '/register';
 
-  /// 首页（当前为登录后的占位页）
+  /// 首页（主框架：底部导航切换 首页 / 我的）
   static const String home = '/home';
+
+  /// 协议网页（WebView 展示用户协议 / 隐私政策）
+  ///
+  /// 跳转时通过 arguments 传入 `{'title': 标题, 'url': 网页地址}`。
+  static const String agreement = '/agreement';
 }

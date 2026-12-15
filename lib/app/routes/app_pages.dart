@@ -2,9 +2,10 @@ import 'package:get/get.dart';
 
 import '../modules/auth/login_page.dart';
 import '../modules/auth/register_page.dart';
-import '../modules/home/home_page.dart';
+import '../modules/main/main_page.dart';
 import '../modules/splash/splash_binding.dart';
 import '../modules/splash/splash_page.dart';
+import '../modules/webview/webview_page.dart';
 import 'app_routes.dart';
 
 /// 路由表
@@ -22,17 +23,28 @@ class AppPages {
       page: () => const SplashPage(),
       binding: SplashBinding(),
     ),
-    GetPage<dynamic>(
-      name: AppRoutes.login,
-      page: () => const LoginPage(),
-    ),
+    GetPage<dynamic>(name: AppRoutes.login, page: () => const LoginPage()),
     GetPage<dynamic>(
       name: AppRoutes.register,
       page: () => const RegisterPage(),
     ),
     GetPage<dynamic>(
       name: AppRoutes.home,
-      page: () => const HomePage(),
+      // 登录后的主框架：内含「首页」「我的」两个底部导航 Tab
+      page: () => const MainPage(),
+    ),
+    GetPage<dynamic>(
+      name: AppRoutes.agreement,
+      // 协议网页：从 arguments 读取标题与地址（ProfilePage 跳转时传入）
+      page: () {
+        final Map<String, String> args =
+            (Get.arguments as Map<String, dynamic>?)?.cast<String, String>() ??
+            <String, String>{};
+        return WebViewPage(
+          title: args['title'] ?? '协议',
+          url: args['url'] ?? '',
+        );
+      },
     ),
   ];
 }

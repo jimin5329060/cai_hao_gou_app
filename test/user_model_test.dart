@@ -17,6 +17,7 @@ void main() {
       expect(user.id, 1);
       expect(user.phone, '13800000001');
       expect(user.nickname, '小菜');
+      expect(user.avatar, isNull);
       expect(user.displayName, '小菜');
       expect(user.isAdmin, isFalse);
     });
@@ -31,6 +32,19 @@ void main() {
 
       expect(user.displayName, '13900000000');
       expect(user.isAdmin, isTrue);
+    });
+
+    test('解析头像字段并在 toJson 往返中保留', () {
+      const User original = User(
+        id: 4,
+        phone: '13600000000',
+        nickname: '小好',
+        avatar: 'http://oss.example/avatars/demo.png',
+        role: 'user',
+      );
+
+      final User restored = User.fromJson(original.toJson());
+      expect(restored.avatar, 'http://oss.example/avatars/demo.png');
     });
 
     test('toJson 与 fromJson 往返保持一致', () {

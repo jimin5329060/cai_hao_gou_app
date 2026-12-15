@@ -66,7 +66,10 @@ class AppConfig {
   static const String apiPrefix = '/api/v1';
 
   /// 编译参数 ENV 的值（默认 dev）
-  static const String _envName = String.fromEnvironment('ENV', defaultValue: 'dev');
+  static const String _envName = String.fromEnvironment(
+    'ENV',
+    defaultValue: 'dev',
+  );
 
   /// 当前运行环境
   ///
@@ -148,6 +151,26 @@ class AppConfig {
 
   /// 接收响应的超时时间（图片上传等稍慢场景留足余量）
   static const Duration receiveTimeout = Duration(seconds: 20);
+
+  /// 兜底版本号：仅当系统包信息读取失败时使用
+  ///
+  /// 正常情况下版本号由 package_info_plus 从项目构建产物读取（Android/iOS 来自
+  /// pubspec.yaml 的 version，鸿蒙来自 AppScope/app.json5 的 versionName）；
+  /// 该常量与 pubspec.yaml 中 `version: 1.0.0+1` 的主版本保持一致，仅作兜底。
+  static const String fallbackVersion = '1.0.0';
+
+  /// 拼接「我的」页面展示的完整版本号，规则为 `环境-项目版本号`
+  ///
+  /// 例如 dev 环境、项目版本 1.0.0 时展示 `dev-1.0.0`。
+  /// [version] 来自 package_info_plus 读取的项目版本号。
+  static String versionLabel(String version) => '${env.label}-$version';
+
+  /// 用户服务协议网页地址（后端返回 HTML，App 用 WebView 展示）
+  static String get userAgreementUrl => '$apiOrigin$apiPrefix/agreements/user';
+
+  /// 隐私政策网页地址（后端返回 HTML，App 用 WebView 展示）
+  static String get privacyPolicyUrl =>
+      '$apiOrigin$apiPrefix/agreements/privacy';
 
   // ---------------------------------------------------------------------------
   // MQTT 实时通知配置

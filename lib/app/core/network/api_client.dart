@@ -33,13 +33,14 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         // 每次请求前尝试补上登录 token（未登录时保持原样）
-        onRequest: (RequestOptions options, RequestInterceptorHandler handler) async {
-          final String? token = await TokenStorage.readToken();
-          if (token != null) {
-            options.headers['Authorization'] = 'Bearer $token';
-          }
-          handler.next(options);
-        },
+        onRequest:
+            (RequestOptions options, RequestInterceptorHandler handler) async {
+              final String? token = await TokenStorage.readToken();
+              if (token != null) {
+                options.headers['Authorization'] = 'Bearer $token';
+              }
+              handler.next(options);
+            },
       ),
     );
 
@@ -66,10 +67,7 @@ class ApiClient {
   /// - [path]：相对 `/api/v1` 的路径，如 `/dishes`
   /// - [queryParameters]：查询参数
   /// - [T]：期望的返回类型，如 `List<dynamic>` 或 `Map<String, dynamic>`
-  Future<T> get<T>(
-    String path, {
-    Map<String, dynamic>? queryParameters,
-  }) async {
+  Future<T> get<T>(String path, {Map<String, dynamic>? queryParameters}) async {
     return _send<T>(() => _dio.get<T>(path, queryParameters: queryParameters));
   }
 
@@ -85,11 +83,24 @@ class ApiClient {
   }
 
   /// 发送 PUT 请求并返回反序列化后的数据
-  Future<T> put<T>(
-    String path, {
-    Object? data,
-  }) async {
+  Future<T> put<T>(String path, {Object? data}) async {
     return _send<T>(() => _dio.put<T>(path, data: data));
+  }
+
+  /// 发送 PATCH 请求并返回反序列化后的数据
+  ///
+  /// 用于局部更新资源（如修改昵称只提交 nickname 字段）。
+  Future<T> patch<T>(String path, {Object? data}) async {
+    return _send<T>(() => _dio.patch<T>(path, data: data));
+  }
+
+  /// 发送 multipart/form-data 表单请求并返回反序列化后的数据
+  ///
+  /// 用于文件上传场景（如上传头像）：[formData] 由业务层用 FormData 组装。
+  /// Dio 检测到请求体是 FormData 时会自动把 Content-Type 改为
+  /// `multipart/form-data; boundary=...`，无需手动设置请求头。
+  Future<T> postForm<T>(String path, {required FormData formData}) async {
+    return _send<T>(() => _dio.post<T>(path, data: formData));
   }
 
   /// 发送 DELETE 请求并返回反序列化后的数据
@@ -103,8 +114,8 @@ class ApiClient {
   /// 失败时同样抛出 [ApiException]，由调用方决定如何提示。
   Future<bool> ping() async {
     return _guard<bool>(() async {
-      final Response<Map<String, dynamic>> response =
-          await _dio.get<Map<String, dynamic>>('${AppConfig.apiOrigin}/health');
+      final Response<Map<String, dynamic>> response = await _dio
+          .get<Map<String, dynamic>>('${AppConfig.apiOrigin}/health');
       return response.data?['status'] == 'ok';
     });
   }

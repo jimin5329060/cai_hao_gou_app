@@ -23,6 +23,10 @@
     {
       "name": "app_name_uat",
       "value": "菜好购 UAT"
+    },
+    {
+      "name": "camera_permission_reason",
+      "value": "用于拍照更换个人头像"
     }
   ]
 }

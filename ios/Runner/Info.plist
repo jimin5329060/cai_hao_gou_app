@@ -70,6 +70,11 @@
 	<!-- iOS 14+ 本地网络权限：真机访问 192.168.x.x 后端必须声明用途，否则系统直接拒绝连接 -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>需要访问局域网内的菜好购服务器，以获取菜品、下单和订单数据</string>
+	<!-- 更换头像：image_picker 从相册选图 / 拍照需要声明用途，否则调用时系统直接拒绝 -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>需要访问相册以选择图片作为您的头像</string>
+	<key>NSCameraUsageDescription</key>
+	<string>需要使用相机拍照以更换您的头像</string>
 	<!-- 调试期 Flutter 通过 Bonjour 注册 Dart VM Service，未声明服务类型会被系统拒绝注册 -->
 	<key>NSBonjourServices</key>
 	<array>

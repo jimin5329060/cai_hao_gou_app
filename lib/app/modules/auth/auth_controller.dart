@@ -32,6 +32,16 @@ class AuthController extends GetxController {
   /// 是否已登录
   bool get isLoggedIn => currentUser.value != null;
 
+  /// 更新当前登录用户并同步写入本地缓存
+  ///
+  /// 修改昵称、上传头像等接口会返回最新的用户信息，调用本方法统一更新
+  /// 全局响应式状态与本地缓存，保证各页面（首页、我的）即时刷新，
+  /// 且下次冷启动断网时可读到最新资料。
+  Future<void> setCurrentUser(User user) async {
+    currentUser.value = user;
+    await TokenStorage.saveUserJson(jsonEncode(user.toJson()));
+  }
+
   /// 恢复登录态
   ///
   /// 冷启动时调用：

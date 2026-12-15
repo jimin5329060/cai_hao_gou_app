@@ -44,5 +44,27 @@ void main() {
       expect(AppConfig.apiOrigin, 'https://api.jfyqlgc.cn');
       AppConfig.setEnv(AppEnv.dev);
     });
+
+    test('版本号规则：环境前缀-项目版本号（dev-1.0.0）', () {
+      AppConfig.setEnv(AppEnv.dev);
+      expect(AppConfig.versionLabel('1.0.0'), 'dev-1.0.0');
+      AppConfig.setEnv(AppEnv.uat);
+      expect(AppConfig.versionLabel('1.0.0'), 'uat-1.0.0');
+      AppConfig.setEnv(AppEnv.prod);
+      expect(AppConfig.versionLabel('1.0.0'), 'prod-1.0.0');
+      AppConfig.setEnv(AppEnv.dev);
+    });
+
+    test('协议网页地址分别指向后端 agreements/user 与 agreements/privacy', () {
+      AppConfig.setEnv(AppEnv.dev);
+      expect(
+        AppConfig.userAgreementUrl,
+        'http://134.175.61.58:8003/api/v1/agreements/user',
+      );
+      expect(
+        AppConfig.privacyPolicyUrl,
+        'http://134.175.61.58:8003/api/v1/agreements/privacy',
+      );
+    });
   });
 }

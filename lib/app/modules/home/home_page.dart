@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/user_avatar.dart';
 import '../../data/models/dish.dart';
 import '../auth/auth_controller.dart';
 import 'home_controller.dart';
@@ -26,17 +27,8 @@ class HomePage extends StatelessWidget {
     final HomeController controller = Get.find<HomeController>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('菜好购'),
-        actions: <Widget>[
-          IconButton(
-            // 退出登录：先弹确认框，避免误触
-            onPressed: () => _confirmLogout(auth),
-            icon: const Icon(Icons.logout_rounded, size: 20),
-            tooltip: '退出登录',
-          ),
-        ],
-      ),
+      // 退出登录已移到「我的」页面，首页只保留品牌标题
+      appBar: AppBar(title: const Text('菜好购')),
       // 下拉刷新：触发控制器的 refreshDishes，完成后动画自动收起
       body: RefreshIndicator(
         onRefresh: controller.refreshDishes,
@@ -73,23 +65,11 @@ class HomePage extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              // 头像占位：用昵称首字展示
-              Container(
-                width: 52,
-                height: 52,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppTheme.brandGreen.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  name.isNotEmpty ? name.substring(0, 1) : '菜',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.brandGreen,
-                  ),
-                ),
+              // 头像：有头像地址显示上传的头像，否则用昵称首字占位
+              UserAvatar(
+                name: name,
+                avatarUrl: auth.currentUser.value?.avatar,
+                size: 52,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -152,7 +132,8 @@ class HomePage extends StatelessWidget {
           ),
         );
       }
-      if (controller.errorMessage.value.isNotEmpty && controller.dishes.isEmpty) {
+      if (controller.errorMessage.value.isNotEmpty &&
+          controller.dishes.isEmpty) {
         // 加载失败且无旧数据：展示错误 + 重试按钮
         return SliverFillRemaining(
           hasScrollBody: false,
@@ -229,7 +210,8 @@ class HomePage extends StatelessWidget {
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                if (dish.category != null && dish.category!.isNotEmpty) ...<Widget>[
+                if (dish.category != null &&
+                    dish.category!.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 4),
                   Text(
                     dish.category!,
@@ -297,8 +279,9 @@ class HomePage extends StatelessWidget {
         );
       },
       // 加载失败：回退到占位图标
-      errorBuilder: (BuildContext context, Object error, StackTrace? stackTrace) =>
-          _buildImagePlaceholder(),
+      errorBuilder:
+          (BuildContext context, Object error, StackTrace? stackTrace) =>
+              _buildImagePlaceholder(),
     );
   }
 
@@ -336,7 +319,10 @@ class HomePage extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppTheme.textSecondary,
+              ),
             ),
             const SizedBox(height: 16),
             FilledButton(
@@ -346,25 +332,6 @@ class HomePage extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-
-  /// 弹出退出确认框
-  ///
-  /// 确认后调用 [AuthController.logout]，由控制器清本地登录态并回登录页。
-  void _confirmLogout(AuthController auth) {
-    Get.defaultDialog<void>(
-      title: '退出登录',
-      middleText: '确定要退出当前账号吗？',
-      textCancel: '取消',
-      textConfirm: '退出',
-      confirmTextColor: Colors.white,
-      buttonColor: AppTheme.brandGreen,
-      onConfirm: () {
-        // 先关闭对话框，再执行退出，避免路由切换时弹窗残留
-        Get.back<void>();
-        auth.logout();
-      },
     );
   }
 }
