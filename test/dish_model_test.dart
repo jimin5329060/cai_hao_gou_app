@@ -29,7 +29,73 @@ void main() {
       expect(dish.isActive, isTrue);
       expect(dish.createdAt, DateTime.parse('2026-12-14T10:00:00'));
       expect(dish.priceText, '¥18.00');
+      // 旧数据未返回 unit/weight_g 时按「份」兜底，价格带单位展示
+      expect(dish.unit, '份');
+      expect(dish.weightG, isNull);
+      expect(dish.priceWithUnitText, '¥18.00/份');
+      expect(dish.specText, '');
       expect(dish.stockText, '库存 30 份');
+    });
+
+    test('按斤售卖：价格带单位展示且固定 500g/斤', () {
+      final Dish dish = Dish.fromJson(<String, dynamic>{
+        'id': 13,
+        'name': '土鸡蛋',
+        'price': 18,
+        'unit': '斤',
+        'weight_g': 500,
+        'stock': 30,
+      });
+
+      expect(dish.unit, '斤');
+      expect(dish.weightG, 500);
+      expect(dish.priceWithUnitText, '¥18.00/斤');
+      expect(dish.specText, '500g/斤');
+      expect(dish.stockText, '库存 30 斤');
+    });
+
+    test('按份售卖且填写克重时展示约多少克', () {
+      final Dish dish = Dish.fromJson(<String, dynamic>{
+        'id': 14,
+        'name': '小青菜',
+        'price': 5.5,
+        'unit': '份',
+        'weight_g': 300,
+        'stock': 20,
+      });
+
+      expect(dish.priceWithUnitText, '¥5.50/份');
+      expect(dish.specText, '约300g/份');
+      expect(dish.stockText, '库存 20 份');
+    });
+
+    test('单位为斤但克重缺失时仍按 1 斤=500g 兜底展示', () {
+      final Dish dish = Dish.fromJson(<String, dynamic>{
+        'id': 15,
+        'name': '土豆',
+        'price': 3,
+        'unit': '斤',
+        'weight_g': null,
+      });
+
+      expect(dish.specText, '500g/斤');
+    });
+
+    test('单位空白或克重非法时安全兜底为按份展示', () {
+      final Dish dish = Dish.fromJson(<String, dynamic>{
+        'id': 16,
+        'name': '老菜品',
+        'price': 12,
+        'unit': '  ',
+        'weight_g': 0,
+        'stock': 5,
+      });
+
+      expect(dish.unit, '份');
+      expect(dish.priceWithUnitText, '¥12.00/份');
+      // 克重非法（0）时不展示克重信息
+      expect(dish.specText, '');
+      expect(dish.stockText, '库存 5 份');
     });
 
     test('可空字段为 null 时给出安全兜底', () {

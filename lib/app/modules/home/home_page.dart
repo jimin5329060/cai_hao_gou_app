@@ -181,8 +181,16 @@ class HomePage extends StatelessWidget {
 
   /// 构建单个菜品卡片
   ///
-  /// 上部图片（网络加载，失败显示占位图标），下部名称/分类/描述/价格/库存。
+  /// 上部图片（网络加载，失败显示占位图标），下部名称/分类与克重/
+  /// 带单位的价格/库存。
   Widget _buildDishCard(Dish dish) {
+    // 副标题行：分类与克重合并展示，例如「蔬菜 · 约300g/份」
+    final String subtitle = <String>[
+      if (dish.category != null && dish.category!.trim().isNotEmpty)
+        dish.category!.trim(),
+      if (dish.specText.isNotEmpty) dish.specText,
+    ].join(' · ');
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -210,11 +218,12 @@ class HomePage extends StatelessWidget {
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                if (dish.category != null &&
-                    dish.category!.isNotEmpty) ...<Widget>[
+                if (subtitle.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 4),
                   Text(
-                    dish.category!,
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppTheme.textSecondary,
@@ -223,17 +232,22 @@ class HomePage extends StatelessWidget {
                 ],
                 const SizedBox(height: 8),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
-                    Text(
-                      dish.priceText,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.brandGreen,
+                    // 价格 + 单位（如 ¥18.00/斤）：占满剩余宽度，窄屏时省略号防溢出
+                    Expanded(
+                      child: Text(
+                        dish.priceWithUnitText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.brandGreen,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 6),
                     Text(
                       dish.stockText,
                       style: const TextStyle(
