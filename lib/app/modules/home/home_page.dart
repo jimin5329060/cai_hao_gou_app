@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -52,16 +53,16 @@ class HomePage extends StatelessWidget {
   /// 用 Obx 监听全局登录态，昵称/手机号变化时自动刷新。
   Widget _buildUserCard(AuthController auth) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+      padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 8.h),
       child: Obx(() {
         final String name = auth.currentUser.value?.displayName ?? '未登录';
         final String phone = auth.currentUser.value?.phone ?? '';
         final bool isAdmin = auth.currentUser.value?.isAdmin ?? false;
         return Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 20.h),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(16.r),
           ),
           child: Row(
             children: <Widget>[
@@ -71,24 +72,24 @@ class HomePage extends StatelessWidget {
                 avatarUrl: auth.currentUser.value?.avatar,
                 size: 52,
               ),
-              const SizedBox(width: 14),
+              SizedBox(width: 14.w),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
                       name,
-                      style: const TextStyle(
-                        fontSize: 17,
+                      style: TextStyle(
+                        fontSize: 17.sp,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4.h),
                     Text(
                       isAdmin ? '$phone · 管理员' : phone,
-                      style: const TextStyle(
-                        fontSize: 13,
+                      style: TextStyle(
+                        fontSize: 13.sp,
                         color: AppTheme.textSecondary,
                       ),
                     ),
@@ -104,12 +105,12 @@ class HomePage extends StatelessWidget {
 
   /// 构建菜品区块标题
   Widget _buildSectionTitle() {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 8.h),
       child: Text(
         '今日新鲜',
         style: TextStyle(
-          fontSize: 16,
+          fontSize: 16.sp,
           fontWeight: FontWeight.w600,
           color: AppTheme.textPrimary,
         ),
@@ -142,12 +143,15 @@ class HomePage extends StatelessWidget {
       }
       if (controller.dishes.isEmpty) {
         // 暂无菜品
-        return const SliverFillRemaining(
+        return SliverFillRemaining(
           hasScrollBody: false,
           child: Center(
             child: Text(
               '暂无上架菜品，下拉刷新试试',
-              style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: AppTheme.textSecondary,
+              ),
             ),
           ),
         );
@@ -162,12 +166,12 @@ class HomePage extends StatelessWidget {
   /// 两列瀑布式卡片，随屏幕宽度自适应（GridView 自动处理列宽）。
   Widget _buildDishGrid(List<Dish> dishes) {
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 24.h),
       sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
+          crossAxisSpacing: 12.w,
+          mainAxisSpacing: 12.h,
           // 卡片高度相对宽度比例，留出图片+文字空间
           childAspectRatio: 0.78,
         ),
@@ -194,7 +198,7 @@ class HomePage extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(14.r),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -204,7 +208,7 @@ class HomePage extends StatelessWidget {
           Expanded(child: _buildDishImage(dish.image)),
           // 文字信息区
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 12.h),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -212,46 +216,51 @@ class HomePage extends StatelessWidget {
                   dish.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15,
+                  style: TextStyle(
+                    fontSize: 15.sp,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
                   ),
                 ),
                 if (subtitle.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4.h),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
+                    style: TextStyle(
+                      fontSize: 12.sp,
                       color: AppTheme.textSecondary,
                     ),
                   ),
                 ],
-                const SizedBox(height: 8),
+                SizedBox(height: 8.h),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
-                    // 价格 + 单位（如 ¥18.00/斤）：占满剩余宽度，窄屏时省略号防溢出
+                    // 价格 + 单位（如 ¥40.00/斤）：空间不足时等比缩小而不是省略截断，
+                    // 确保「多少钱」始终完整显示，不被右侧库存文字挤成 "¥40.00..."
                     Expanded(
-                      child: Text(
-                        dish.priceWithUnitText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.brandGreen,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          dish.priceWithUnitText,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.brandGreen,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: 6.w),
                     Text(
                       dish.stockText,
-                      style: const TextStyle(
-                        fontSize: 11,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 11.sp,
                         color: AppTheme.textSecondary,
                       ),
                     ),
@@ -306,9 +315,9 @@ class HomePage extends StatelessWidget {
     return Container(
       color: const Color(0xFFF2F3F5),
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.restaurant_menu_outlined,
-        size: 40,
+        size: 40.r,
         color: AppTheme.textSecondary,
       ),
     );
@@ -320,25 +329,25 @@ class HomePage extends StatelessWidget {
   Widget _buildErrorState(String message, HomeController controller) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Icon(
+            Icon(
               Icons.cloud_off_outlined,
-              size: 48,
+              size: 48.r,
               color: AppTheme.textSecondary,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12.h),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
+              style: TextStyle(
+                fontSize: 14.sp,
                 color: AppTheme.textSecondary,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16.h),
             FilledButton(
               onPressed: controller.loadDishes,
               child: const Text('重试'),

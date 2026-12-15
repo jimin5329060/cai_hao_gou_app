@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -73,7 +74,7 @@ class _RegisterPageState extends State<RegisterPage> {
         '注册失败',
         error,
         snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
+        margin: EdgeInsets.all(16.w),
       );
       return;
     }
@@ -92,26 +93,29 @@ class _RegisterPageState extends State<RegisterPage> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          padding: EdgeInsets.symmetric(horizontal: 28.w, vertical: 16.h),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text(
+                Text(
                   '创建账号',
                   style: TextStyle(
-                    fontSize: 24,
+                    fontSize: 24.sp,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Text(
+                SizedBox(height: 8.h),
+                Text(
                   '注册成功后会自动登录',
-                  style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
-                const SizedBox(height: 28),
+                SizedBox(height: 28.h),
                 _buildLabel('手机号'),
                 TextFormField(
                   controller: _phoneController,
@@ -124,7 +128,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                   validator: _validatePhone,
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18.h),
                 _buildLabel('昵称（选填）'),
                 TextFormField(
                   controller: _nicknameController,
@@ -135,7 +139,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     counterText: '',
                   ),
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18.h),
                 _buildLabel('密码'),
                 TextFormField(
                   controller: _passwordController,
@@ -154,14 +158,14 @@ class _RegisterPageState extends State<RegisterPage> {
                         _obscurePassword
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
-                        size: 20,
+                        size: 20.r,
                         color: AppTheme.textSecondary,
                       ),
                     ),
                   ),
                   validator: _validatePassword,
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18.h),
                 _buildLabel('确认密码'),
                 TextFormField(
                   controller: _confirmController,
@@ -171,16 +175,16 @@ class _RegisterPageState extends State<RegisterPage> {
                   decoration: const InputDecoration(hintText: '请再次输入密码'),
                   validator: _validateConfirm,
                 ),
-                const SizedBox(height: 32),
+                SizedBox(height: 32.h),
                 Obx(
                   () => FilledButton(
                     // 提交中禁用按钮，避免重复注册
                     onPressed: _auth.isSubmitting.value ? null : _submit,
                     child: _auth.isSubmitting.value
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
+                        ? SizedBox(
+                            width: 20.r,
+                            height: 20.r,
+                            child: const CircularProgressIndicator(
                               strokeWidth: 2,
                               color: Colors.white,
                             ),
@@ -188,14 +192,14 @@ class _RegisterPageState extends State<RegisterPage> {
                         : const Text('注册并登录'),
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8.h),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    const Text(
+                    Text(
                       '已有账号？',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 14.sp,
                         color: AppTheme.textSecondary,
                       ),
                     ),
@@ -217,11 +221,11 @@ class _RegisterPageState extends State<RegisterPage> {
   /// 字段标题（输入框上方的灰色小字）
   Widget _buildLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: 8.h),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 14,
+        style: TextStyle(
+          fontSize: 14.sp,
           fontWeight: FontWeight.w500,
           color: AppTheme.textPrimary,
         ),

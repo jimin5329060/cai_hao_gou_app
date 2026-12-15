@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../theme/app_theme.dart';
 
@@ -11,7 +12,8 @@ class UserAvatar extends StatelessWidget {
   /// 构造用户头像
   ///
   /// [name]：展示名（用于取首字占位）；[avatarUrl]：头像网络地址（可空）；
-  /// [size]：头像直径，默认 52（首页用户卡尺寸）。
+  /// [size]：设计稿基准头像直径，默认 52（首页用户卡尺寸），
+  /// 组件内部按 ScreenUtil `.r` 自动缩放到实际屏幕。
   const UserAvatar({
     super.key,
     required this.name,
@@ -25,7 +27,7 @@ class UserAvatar extends StatelessWidget {
   /// 头像地址（对象存储返回的 URL），为空表示未上传头像
   final String? avatarUrl;
 
-  /// 头像直径（宽高一致）
+  /// 头像直径（设计稿基准值，展示时通过 `.r` 适配屏幕）
   final double size;
 
   /// 构建头像
@@ -40,8 +42,8 @@ class UserAvatar extends StatelessWidget {
     return ClipOval(
       child: Image.network(
         url,
-        width: size,
-        height: size,
+        width: size.r,
+        height: size.r,
         fit: BoxFit.cover,
         // 加载过程中先用文字占位，避免出现空白闪烁
         loadingBuilder:
@@ -69,8 +71,8 @@ class UserAvatar extends StatelessWidget {
   Widget _buildFallback() {
     final String initial = name.isNotEmpty ? name.substring(0, 1) : '菜';
     return Container(
-      width: size,
-      height: size,
+      width: size.r,
+      height: size.r,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: AppTheme.brandGreen.withValues(alpha: 0.12),
@@ -79,7 +81,7 @@ class UserAvatar extends StatelessWidget {
       child: Text(
         initial,
         style: TextStyle(
-          fontSize: size * 0.38,
+          fontSize: (size * 0.38).sp,
           fontWeight: FontWeight.w600,
           color: AppTheme.brandGreen,
         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
 import '../../core/config/app_config.dart';
@@ -24,28 +25,28 @@ class SplashPage extends GetView<SplashController> {
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
+          padding: EdgeInsets.symmetric(horizontal: 32.w),
           child: Column(
             children: <Widget>[
               const Spacer(flex: 3),
               const BrandLogo(),
-              const SizedBox(height: 22),
-              const Text(
+              SizedBox(height: 22.h),
+              Text(
                 '菜好购',
                 style: TextStyle(
-                  fontSize: 30,
+                  fontSize: 30.sp,
                   fontWeight: FontWeight.w700,
                   color: AppTheme.textPrimary,
-                  letterSpacing: 3,
+                  letterSpacing: 3.sp,
                 ),
               ),
-              const SizedBox(height: 10),
-              const Text(
+              SizedBox(height: 10.h),
+              Text(
                 '新鲜好菜 · 极速送达',
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 14.sp,
                   color: AppTheme.textSecondary,
-                  letterSpacing: 1,
+                  letterSpacing: 1.sp,
                 ),
               ),
               const Spacer(flex: 4),
@@ -78,18 +79,21 @@ class _StatusArea extends StatelessWidget {
           case BackendStatus.checking:
             return Column(
               children: <Widget>[
-                const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
+                SizedBox(
+                  width: 20.r,
+                  height: 20.r,
+                  child: const CircularProgressIndicator(
                     strokeWidth: 2,
                     color: AppTheme.brandGreen,
                   ),
                 ),
-                const SizedBox(height: 14),
+                SizedBox(height: 14.h),
                 Text(
                   c.message.value,
-                  style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
               ],
             );
@@ -99,11 +103,18 @@ class _StatusArea extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    const Icon(Icons.check_circle_rounded, size: 18, color: AppTheme.brandGreen),
-                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 18.r,
+                      color: AppTheme.brandGreen,
+                    ),
+                    SizedBox(width: 6.w),
                     Text(
                       c.message.value,
-                      style: const TextStyle(fontSize: 14, color: AppTheme.brandGreen),
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: AppTheme.brandGreen,
+                      ),
                     ),
                   ],
                 ),
@@ -112,31 +123,41 @@ class _StatusArea extends StatelessWidget {
           case BackendStatus.offline:
             return Column(
               children: <Widget>[
-                const Icon(Icons.cloud_off_rounded, size: 28, color: AppTheme.textSecondary),
-                const SizedBox(height: 10),
+                Icon(
+                  Icons.cloud_off_rounded,
+                  size: 28.r,
+                  color: AppTheme.textSecondary,
+                ),
+                SizedBox(height: 10.h),
                 Text(
                   c.message.value,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: 16.h),
                 OutlinedButton(
                   onPressed: c.checkBackend,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppTheme.brandGreen,
                     side: const BorderSide(color: AppTheme.brandGreen),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
                   child: const Text('重新连接'),
                 ),
                 // 非正式包中显示当前环境与请求地址，方便排查「连不上」的原因
                 if (!kReleaseMode) ...<Widget>[
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12.h),
                   Text(
                     '${AppConfig.env.label} · ${AppConfig.apiBaseUrl}',
-                    style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 11.sp,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ],
               ],

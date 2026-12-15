@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../home/home_page.dart';
@@ -49,8 +50,9 @@ class _MainPageState extends State<MainPage> {
         backgroundColor: Colors.white,
         selectedItemColor: AppTheme.brandGreen,
         unselectedItemColor: AppTheme.textSecondary,
-        selectedFontSize: 12,
-        unselectedFontSize: 12,
+        iconSize: 24.r,
+        selectedFontSize: 12.sp,
+        unselectedFontSize: 12.sp,
         elevation: 8,
         items: const <BottomNavigationBarItem>[
           BottomNavigationBarItem(

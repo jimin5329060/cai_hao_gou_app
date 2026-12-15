@@ -30,6 +30,12 @@ dependencies:
   # 导致请求拦截器读取 token 失败、所有网络请求都无法发出。
   shared_preferences_ohos: ^2.2.0
 
+  # 屏幕与字体适配：纯 Dart 包（只依赖 flutter SDK，无原生平台通道），
+  # Android / iOS / 鸿蒙（Flutter-OH）三端通用，无需单独鸿蒙分支。
+  # 约定：以 375×812 为设计稿基准，字号用 .sp、横向尺寸 .w、
+  # 纵向尺寸 .h、圆角/图标/正方形尺寸 .r，避免不同屏幕上显示不全。
+  flutter_screenutil: ^5.9.3
+
   # 纯 Dart 实现的 MQTT 客户端（不依赖平台原生插件，Android / iOS / 鸿蒙通用）
   # 用途：订阅后端发布的菜品变更通知，收到后自动刷新首页菜品列表
   mqtt_client: ^10.14.0

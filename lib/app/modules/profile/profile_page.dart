@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -36,11 +37,11 @@ class ProfilePage extends StatelessWidget {
         final User? user = auth.currentUser.value;
         final bool uploading = profile.isUploadingAvatar.value;
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 32.h),
           children: <Widget>[
             // 顶部个人资料卡（点击头像可更换）
             _buildProfileCard(user, uploading),
-            const SizedBox(height: 16),
+            SizedBox(height: 16.h),
             // 账号资料相关功能
             _buildGroup(<Widget>[
               _buildMenuItem(
@@ -56,7 +57,7 @@ class ProfilePage extends StatelessWidget {
                 onTap: uploading ? null : _showAvatarSheet,
               ),
             ]),
-            const SizedBox(height: 16),
+            SizedBox(height: 16.h),
             // 关于与协议相关功能
             _buildGroup(<Widget>[
               _buildMenuItem(
@@ -75,7 +76,7 @@ class ProfilePage extends StatelessWidget {
                 trailing: profile.versionLabel.value,
               ),
             ]),
-            const SizedBox(height: 28),
+            SizedBox(height: 28.h),
             // 退出登录按钮
             _buildLogoutButton(auth),
           ],
@@ -90,10 +91,10 @@ class ProfilePage extends StatelessWidget {
   Widget _buildProfileCard(User? user, bool uploading) {
     final String name = user?.displayName ?? '未登录';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 24.h),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16.r),
       ),
       child: Column(
         children: <Widget>[
@@ -112,10 +113,10 @@ class ProfilePage extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
+                      child: SizedBox(
+                        width: 22.r,
+                        height: 22.r,
+                        child: const CircularProgressIndicator(
                           strokeWidth: 2,
                           color: Colors.white,
                         ),
@@ -124,20 +125,20 @@ class ProfilePage extends StatelessWidget {
                   ),
                 // 右下角相机小角标，提示头像可点击更换
                 Positioned(
-                  right: -2,
-                  bottom: -2,
+                  right: -2.r,
+                  bottom: -2.r,
                   child: Container(
-                    width: 26,
-                    height: 26,
+                    width: 26.r,
+                    height: 26.r,
                     decoration: BoxDecoration(
                       color: AppTheme.brandGreen,
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white, width: 2),
                     ),
                     alignment: Alignment.center,
-                    child: const Icon(
+                    child: Icon(
                       Icons.camera_alt_rounded,
-                      size: 13,
+                      size: 13.r,
                       color: Colors.white,
                     ),
                   ),
@@ -145,26 +146,32 @@ class ProfilePage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12.h),
           Text(
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 18,
+            style: TextStyle(
+              fontSize: 18.sp,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPrimary,
             ),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: 4.h),
           Text(
             user?.phone ?? '',
-            style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: AppTheme.textSecondary,
+            ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8.h),
           Text(
             uploading ? '头像上传中...' : '点击头像更换',
-            style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: AppTheme.textSecondary,
+            ),
           ),
         ],
       ),
@@ -179,11 +186,11 @@ class ProfilePage extends StatelessWidget {
     for (int i = 0; i < children.length; i++) {
       if (i > 0) {
         items.add(
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
-            indent: 60,
-            color: Color(0xFFF2F3F5),
+            indent: 60.w,
+            color: const Color(0xFFF2F3F5),
           ),
         );
       }
@@ -192,7 +199,7 @@ class ProfilePage extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16.r),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: items),
@@ -212,47 +219,47 @@ class ProfilePage extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 15.h),
         child: Row(
           children: <Widget>[
             Container(
-              width: 32,
-              height: 32,
+              width: 32.r,
+              height: 32.r,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: AppTheme.brandGreen.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(8.r),
               ),
-              child: Icon(icon, size: 18, color: AppTheme.brandGreen),
+              child: Icon(icon, size: 18.r, color: AppTheme.brandGreen),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: 12.w),
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 15,
+                style: TextStyle(
+                  fontSize: 15.sp,
                   color: AppTheme.textPrimary,
                 ),
               ),
             ),
             if (trailing != null)
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 130),
+                constraints: BoxConstraints(maxWidth: 130.w),
                 child: Text(
                   trailing,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
+                  style: TextStyle(
+                    fontSize: 13.sp,
                     color: AppTheme.textSecondary,
                   ),
                 ),
               ),
             if (onTap != null) ...<Widget>[
-              const SizedBox(width: 4),
-              const Icon(
+              SizedBox(width: 4.w),
+              Icon(
                 Icons.chevron_right_rounded,
-                size: 20,
+                size: 20.r,
                 color: AppTheme.textSecondary,
               ),
             ],
@@ -269,20 +276,20 @@ class ProfilePage extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(12.r),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _confirmLogout(auth),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 15),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 15.h),
           child: Center(
             child: Text(
               '退出登录',
               style: TextStyle(
-                fontSize: 15,
+                fontSize: 15.sp,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFFE5484D),
+                color: const Color(0xFFE5484D),
               ),
             ),
           ),
@@ -301,21 +308,21 @@ class ProfilePage extends StatelessWidget {
     Get.bottomSheet<void>(
       backgroundColor: Colors.transparent,
       Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
         ),
         child: SafeArea(
           top: false,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 16.h),
                 child: Text(
                   '更换头像',
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 16.sp,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
                   ),
@@ -323,8 +330,9 @@ class ProfilePage extends StatelessWidget {
               ),
               const Divider(height: 1, thickness: 1, color: Color(0xFFF2F3F5)),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_camera_outlined,
+                  size: 24.r,
                   color: AppTheme.brandGreen,
                 ),
                 title: const Text('拍照'),
@@ -334,8 +342,9 @@ class ProfilePage extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
+                  size: 24.r,
                   color: AppTheme.brandGreen,
                 ),
                 title: const Text('从相册选择'),
@@ -344,9 +353,9 @@ class ProfilePage extends StatelessWidget {
                   _changeAvatar(ImageSource.gallery);
                 },
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8.h),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 12.h),
                 child: SizedBox(
                   width: double.infinity,
                   child: TextButton(
@@ -377,7 +386,7 @@ class ProfilePage extends StatelessWidget {
         '头像上传失败',
         error,
         snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
+        margin: EdgeInsets.all(16.w),
       );
       return;
     }
@@ -388,7 +397,7 @@ class ProfilePage extends StatelessWidget {
         '上传成功',
         '头像已更新',
         snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
+        margin: EdgeInsets.all(16.w),
       );
     }
   }
@@ -522,7 +531,7 @@ class _NicknameEditorSheetState extends State<_NicknameEditorSheet> {
         '修改失败',
         error,
         snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
+        margin: EdgeInsets.all(16.w),
       );
       return;
     }
@@ -532,7 +541,7 @@ class _NicknameEditorSheetState extends State<_NicknameEditorSheet> {
       '修改成功',
       '昵称已更新',
       snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(16),
+      margin: EdgeInsets.all(16.w),
     );
   }
 
@@ -540,11 +549,11 @@ class _NicknameEditorSheetState extends State<_NicknameEditorSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 24.h),
       child: SafeArea(
         top: false,
         child: Form(
@@ -553,15 +562,15 @@ class _NicknameEditorSheetState extends State<_NicknameEditorSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Text(
+              Text(
                 '修改昵称',
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 17.sp,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textPrimary,
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16.h),
               TextFormField(
                 controller: _nicknameController,
                 autofocus: true,
@@ -574,16 +583,16 @@ class _NicknameEditorSheetState extends State<_NicknameEditorSheet> {
                 ),
                 validator: _validateNickname,
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: 20.h),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: _isSubmitting ? null : _submit,
                   child: _isSubmitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
+                      ? SizedBox(
+                          width: 20.r,
+                          height: 20.r,
+                          child: const CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,
                           ),

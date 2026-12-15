@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
 import 'core/bindings/initial_binding.dart';
@@ -20,6 +21,10 @@ void runCaiHaoGou(AppEnv env) {
 }
 
 /// 菜好购主应用
+///
+/// 用 [ScreenUtilInit] 包住 [GetMaterialApp]，统一以 375×812 设计稿为基准
+/// 进行屏幕适配（字号 `.sp`、横向尺寸 `.w`、纵向尺寸 `.h`、圆角/图标 `.r`）。
+/// flutter_screenutil 是纯 Dart 实现，Android / iOS / 鸿蒙三端共用同一套代码。
 class CaiHaoGouApp extends StatelessWidget {
   /// 构造主应用
   const CaiHaoGouApp({super.key});
@@ -27,15 +32,26 @@ class CaiHaoGouApp extends StatelessWidget {
   /// 构建 GetMaterialApp：由 GetX 接管路由与依赖注入
   @override
   Widget build(BuildContext context) {
-    return GetMaterialApp(
-      title: AppConfig.appName,
-      // 隐藏右上角 debug 角标，截图/演示更干净
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      initialRoute: AppRoutes.splash,
-      // 启动时注册全局服务（网络客户端等）
-      initialBinding: InitialBinding(),
-      getPages: AppPages.pages,
+    return ScreenUtilInit(
+      // 设计稿基准尺寸：页面尺寸按此基准同比缩放到实际屏幕
+      designSize: const Size(375, 812),
+      // 字号缩放取宽高缩放比例的较小值，避免只按某一维度缩放导致文字过大或过小
+      minTextAdapt: true,
+      // 支持分屏/折叠屏：按实际可用窗口尺寸计算，避免使用整屏尺寸导致内容溢出
+      splitScreenMode: true,
+      builder: (BuildContext context, Widget? child) {
+        return GetMaterialApp(
+          title: AppConfig.appName,
+          // 隐藏右上角 debug 角标，截图/演示更干净
+          debugShowCheckedModeBanner: false,
+          // AppTheme.light 内使用 .sp/.w/.h/.r，此时 ScreenUtil 已在此 builder 前完成初始化
+          theme: AppTheme.light,
+          initialRoute: AppRoutes.splash,
+          // 启动时注册全局服务（网络客户端等）
+          initialBinding: InitialBinding(),
+          getPages: AppPages.pages,
+        );
+      },
     );
   }
 }

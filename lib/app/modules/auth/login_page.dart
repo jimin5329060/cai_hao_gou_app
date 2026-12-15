@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
+import '../../core/storage/credential_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_logo.dart';
 import '../../routes/app_routes.dart';
@@ -10,6 +12,7 @@ import 'auth_controller.dart';
 /// 登录页
 ///
 /// 手机号 + 密码登录，登录成功后把 token 与用户信息落到本地并跳转首页。
+/// 支持「记住密码」：勾选并登录成功后保存账号密码，下次打开自动回填。
 /// 表单校验在前端先挡一遍，后端仍会做最终校验（错误提示会原样展示）。
 class LoginPage extends StatefulWidget {
   /// 构造登录页
@@ -34,8 +37,41 @@ class _LoginPageState extends State<LoginPage> {
   /// 密码是否隐藏
   bool _obscurePassword = true;
 
+  /// 是否勾选「记住密码」
+  bool _rememberPassword = false;
+
   /// 全局登录态控制器（InitialBinding 已注册，这里直接取）
   AuthController get _auth => Get.find<AuthController>();
+
+  /// 页面初始化：读取本地记住的账号密码并自动回填
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberedCredential();
+  }
+
+  /// 读取本地「记住密码」记录，回填手机号、密码并勾选复选框
+  ///
+  /// 只有在本地存在完整记录时才回填；页面刚创建时用户尚未输入，
+  /// 异步读取完成后通过 setState 刷新界面。
+  Future<void> _loadRememberedCredential() async {
+    final RememberedCredential? credential = await CredentialStorage.read();
+    if (!mounted || credential == null) {
+      return;
+    }
+    setState(() {
+      _phoneController.text = credential.phone;
+      _passwordController.text = credential.password;
+      _rememberPassword = true;
+    });
+  }
+
+  /// 切换「记住密码」勾选状态（复选框与文字均可点击）
+  void _toggleRememberPassword(bool? value) {
+    setState(() {
+      _rememberPassword = value ?? false;
+    });
+  }
 
   /// 释放输入框资源，避免内存泄漏
   @override
@@ -67,8 +103,20 @@ class _LoginPageState extends State<LoginPage> {
         '登录失败',
         error,
         snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
+        margin: EdgeInsets.all(16.w),
       );
+      return;
+    }
+    // 登录成功后处理「记住密码」：勾选则保存账号密码，未勾选则清除旧记录
+    if (_rememberPassword) {
+      await CredentialStorage.save(
+        phone: _phoneController.text.trim(),
+        password: _passwordController.text,
+      );
+    } else {
+      await CredentialStorage.clear();
+    }
+    if (!mounted) {
       return;
     }
     // 登录成功：清空路由栈进入首页，防止返回键回到登录页
@@ -82,29 +130,32 @@ class _LoginPageState extends State<LoginPage> {
       backgroundColor: Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+          padding: EdgeInsets.symmetric(horizontal: 28.w, vertical: 24.h),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const SizedBox(height: 24),
+                SizedBox(height: 24.h),
                 const BrandLogo(size: 64),
-                const SizedBox(height: 24),
-                const Text(
+                SizedBox(height: 24.h),
+                Text(
                   '欢迎回来',
                   style: TextStyle(
-                    fontSize: 26,
+                    fontSize: 26.sp,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Text(
+                SizedBox(height: 8.h),
+                Text(
                   '登录后开始挑选今天的新鲜食材',
-                  style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
-                const SizedBox(height: 36),
+                SizedBox(height: 36.h),
                 _buildLabel('手机号'),
                 TextFormField(
                   controller: _phoneController,
@@ -117,7 +168,7 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   validator: _validatePhone,
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18.h),
                 _buildLabel('密码'),
                 TextFormField(
                   controller: _passwordController,
@@ -137,23 +188,51 @@ class _LoginPageState extends State<LoginPage> {
                         _obscurePassword
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
-                        size: 20,
+                        size: 20.r,
                         color: AppTheme.textSecondary,
                       ),
                     ),
                   ),
                   validator: _validatePassword,
                 ),
-                const SizedBox(height: 32),
+                SizedBox(height: 10.h),
+                Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: 24.r,
+                      height: 24.r,
+                      child: Checkbox(
+                        value: _rememberPassword,
+                        onChanged: _toggleRememberPassword,
+                        activeColor: AppTheme.brandGreen,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                    SizedBox(width: 6.w),
+                    GestureDetector(
+                      onTap: () => _toggleRememberPassword(!_rememberPassword),
+                      behavior: HitTestBehavior.opaque,
+                      child: Text(
+                        '记住密码',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 24.h),
                 Obx(
                   () => FilledButton(
                     // 提交中禁用按钮，避免重复请求
                     onPressed: _auth.isSubmitting.value ? null : _submit,
                     child: _auth.isSubmitting.value
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
+                        ? SizedBox(
+                            width: 20.r,
+                            height: 20.r,
+                            child: const CircularProgressIndicator(
                               strokeWidth: 2,
                               color: Colors.white,
                             ),
@@ -161,14 +240,14 @@ class _LoginPageState extends State<LoginPage> {
                         : const Text('登录'),
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8.h),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    const Text(
+                    Text(
                       '还没有账号？',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 14.sp,
                         color: AppTheme.textSecondary,
                       ),
                     ),
@@ -180,12 +259,12 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 // 调试包提示测试账号，正式包不显示
                 if (kDebugMode) ...<Widget>[
-                  const SizedBox(height: 24),
-                  const Center(
+                  SizedBox(height: 24.h),
+                  Center(
                     child: Text(
                       '测试账号：13800000001 / secret123',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.sp,
                         color: AppTheme.textSecondary,
                       ),
                     ),
@@ -202,11 +281,11 @@ class _LoginPageState extends State<LoginPage> {
   /// 字段标题（输入框上方的灰色小字）
   Widget _buildLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: 8.h),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 14,
+        style: TextStyle(
+          fontSize: 14.sp,
           fontWeight: FontWeight.w500,
           color: AppTheme.textPrimary,
         ),
