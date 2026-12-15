@@ -11,6 +11,18 @@
     {
       "name": "EntryAbility_label",
       "value": "菜好购"
+    },
+    {
+      "name": "app_name_pro",
+      "value": "菜好购"
+    },
+    {
+      "name": "app_name_dev",
+      "value": "菜好购 Dev"
+    },
+    {
+      "name": "app_name_uat",
+      "value": "菜好购 UAT"
     }
   ]
 }

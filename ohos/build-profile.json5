@@ -1,4 +1,3 @@
-
 {
   "app": {
     "signingConfigs": [],
@@ -9,6 +8,39 @@
         "compatibleSdkVersion": "5.0.5(17)",
         "targetSdkVersion": "26.0.0",
         "runtimeOS": "HarmonyOS",
+        "bundleName": "com.xkhycaihaogou.app",
+        "icon": "$media:app_icon_pro",
+        "label": "$string:app_name_pro"
+      },
+      {
+        "name": "dev",
+        "signingConfig": "appdev",
+        "compatibleSdkVersion": "5.0.5(17)",
+        "targetSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "bundleName": "com.xkhycaihaogou.app.dev",
+        "icon": "$media:app_icon_dev",
+        "label": "$string:app_name_dev"
+      },
+      {
+        "name": "uat",
+        "signingConfig": "appuat",
+        "compatibleSdkVersion": "5.0.5(17)",
+        "targetSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "bundleName": "com.xkhycaihaogou.app.uat",
+        "icon": "$media:app_icon_uat",
+        "label": "$string:app_name_uat"
+      },
+      {
+        "name": "pro",
+        "signingConfig": "default",
+        "compatibleSdkVersion": "5.0.5(17)",
+        "targetSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "bundleName": "com.xkhycaihaogou.app",
+        "icon": "$media:app_icon_pro",
+        "label": "$string:app_name_pro"
       }
     ],
     "buildModeSet": [
@@ -32,6 +64,24 @@
           "name": "default",
           "applyToProducts": [
             "default"
+          ]
+        },
+        {
+          "name": "dev",
+          "applyToProducts": [
+            "dev"
+          ]
+        },
+        {
+          "name": "uat",
+          "applyToProducts": [
+            "uat"
+          ]
+        },
+        {
+          "name": "pro",
+          "applyToProducts": [
+            "pro"
           ]
         }
       ]

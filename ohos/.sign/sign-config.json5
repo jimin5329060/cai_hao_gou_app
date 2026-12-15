@@ -1,0 +1,43 @@
+{
+  "signingConfigs": [
+    {
+      "name": "default",
+      "type": "HarmonyOS",
+      "material": {
+        "certpath": "/Users/jimin/.ohos/config/default_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.cer",
+        "keyAlias": "debugKey",
+        "keyPassword": "0000001B16E1B1392E6CC5ABDC50A09A131E91D23E1C0A13C757729BBBF2F0D308137A9B0ED6429E7E3752",
+        "profile": "/Users/jimin/.ohos/config/default_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.p7b",
+        "signAlg": "SHA256withECDSA",
+        "storeFile": "/Users/jimin/.ohos/config/default_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.p12",
+        "storePassword": "0000001B0CCDA2991D0E3639FD5E029D280FE7D53CBA69CA1CE688E9542C37943CB76E04D5E72566FAAC15"
+      }
+    },
+    {
+      "name": "appdev",
+      "type": "HarmonyOS",
+      "material": {
+        "certpath": "/Users/jimin/.ohos/config/appdev_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.cer",
+        "keyAlias": "debugKey",
+        "keyPassword": "0000001B7DE47E9AD4150B059A82A00ACA463806F8FAC61D408E56310762CFA3B1BC8D8224BD72A95E592E",
+        "profile": "/Users/jimin/.ohos/config/appdev_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.p7b",
+        "signAlg": "SHA256withECDSA",
+        "storeFile": "/Users/jimin/.ohos/config/appdev_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.p12",
+        "storePassword": "0000001B9CC78EF0F3CA70F9AF4569A7409D010FB3F882884D368631DFED2CD80CC5D49945F3A000245442"
+      }
+    },
+    {
+      "name": "appuat",
+      "type": "HarmonyOS",
+      "material": {
+        "certpath": "/Users/jimin/.ohos/config/appuat_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.cer",
+        "keyAlias": "debugKey",
+        "keyPassword": "0000001B7DE47E9AD4150B059A82A00ACA463806F8FAC61D408E56310762CFA3B1BC8D8224BD72A95E592E",
+        "profile": "/Users/jimin/.ohos/config/appuat_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.p7b",
+        "signAlg": "SHA256withECDSA",
+        "storeFile": "/Users/jimin/.ohos/config/appuat_ohos_aZaOkZ5VkDjwmW8hx0vqttbqqTxcqPi80pYhVnQa3DA=.p12",
+        "storePassword": "0000001B9CC78EF0F3CA70F9AF4569A7409D010FB3F882884D368631DFED2CD80CC5D49945F3A000245442"
+      }
+    }
+  ]
+}

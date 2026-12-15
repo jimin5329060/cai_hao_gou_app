@@ -30,10 +30,10 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    test('dev 环境：默认指向 dev-api.jfyqlgc.cn', () {
+    test('dev 环境：备案期间默认指向服务器公网 IP', () {
       expect(AppConfig.env, AppEnv.dev);
-      expect(AppConfig.apiOrigin, 'https://dev-api.jfyqlgc.cn');
-      expect(AppConfig.apiBaseUrl, 'https://dev-api.jfyqlgc.cn/api/v1');
+      expect(AppConfig.apiOrigin, 'http://134.175.61.58:8003');
+      expect(AppConfig.apiBaseUrl, 'http://134.175.61.58:8003/api/v1');
     });
 
     test('uat / prod 环境：分别指向 uat-api / api 子域名', () {

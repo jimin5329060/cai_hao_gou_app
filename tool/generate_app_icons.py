@@ -31,6 +31,9 @@ SRC_DIR = APP_DIR / "assets" / "icon_src"
 ANDROID_RES = APP_DIR / "android" / "app" / "src"
 # iOS 资源目录
 IOS_ASSETS = APP_DIR / "ios" / "Runner" / "Assets.xcassets"
+# 鸿蒙 AppScope 与 entry 模块资源目录
+OHOS_APP_SCOPE_RES = APP_DIR / "ohos" / "AppScope" / "resources" / "base" / "media"
+OHOS_ENTRY_RES = APP_DIR / "ohos" / "entry" / "src" / "main" / "resources" / "base" / "media"
 
 # 设计稿逻辑尺寸（先按此尺寸绘制，再按倍率放大绘制抗锯齿）
 CANVAS = 1024
@@ -323,6 +326,14 @@ def write_android_adaptive_icons(master: Image.Image, res_dir: Path) -> None:
         resized.save(target_dir / "ic_launcher_foreground.png", format="PNG")
 
 
+def write_ohos_icons(master: Image.Image, target_dir: Path, name: str) -> None:
+    """把母版输出为鸿蒙 144x144 的 app_icon.png / icon.png。"""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    resized = master.resize((144, 144), Image.Resampling.LANCZOS)
+    # 鸿蒙资源不支持透明通道，统一存为 RGB PNG
+    resized.convert("RGB").save(target_dir / name, format="PNG")
+
+
 def write_ios_iconset(master: Image.Image, dir_name: str) -> None:
     """把母版按 iOS Contents.json 声明的全部尺寸输出到指定 appiconset。"""
     target_dir = IOS_ASSETS / dir_name
@@ -384,6 +395,11 @@ def main() -> None:
     values_dir.mkdir(parents=True, exist_ok=True)
     (values_dir / "ic_launcher_background.xml").write_text(BACKGROUND_COLOR_XML, encoding="utf-8")
 
+    # 鸿蒙：按 flavor 输出应用与模块图标（应用设置里与桌面图标都要区分）
+    for name, master in (("pro", base), ("dev", dev), ("uat", uat)):
+        write_ohos_icons(master, OHOS_APP_SCOPE_RES, f"app_icon_{name}.png")
+        write_ohos_icons(master, OHOS_ENTRY_RES, f"icon_{name}.png")
+
     # iOS：主图标集放 pro，另外生成 dev / uat 图标集备用
     write_ios_iconset(base, "AppIcon.appiconset")
     write_ios_iconset(dev, "AppIcon-dev.appiconset")
@@ -393,6 +409,7 @@ def main() -> None:
     print(f"  母版目录：{SRC_DIR}")
     print("  Android：src/main、src/dev、src/uat 的 mipmap-*（含自适应前景层）")
     print("  iOS：AppIcon、AppIcon-dev、AppIcon-uat.appiconset")
+    print("  鸿蒙：AppScope 与 entry 的 app_icon_{pro,dev,uat}.png")
 
 
 if __name__ == "__main__":

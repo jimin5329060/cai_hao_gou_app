@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# HarmonyOS 本地签名材料（含密码，绝不提交）
+/ohos/.sign/
+
+# HarmonyOS 构建时由 Flutter 生成的资源产物
+/ohos/entry/src/main/resources/rawfile/

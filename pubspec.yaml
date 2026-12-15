@@ -24,6 +24,12 @@ dependencies:
   # 轻量本地键值存储（保存登录 token，后续也用于缓存用户信息）
   shared_preferences: ^2.3.2
 
+  # shared_preferences 的鸿蒙（OHOS）平台实现
+  # 官方 shared_preferences 默认只带 Android/iOS/桌面端实现，鸿蒙端需显式
+  # 引入该实现插件，否则调用 SharedPreferences 会抛 MissingPluginException，
+  # 导致请求拦截器读取 token 失败、所有网络请求都无法发出。
+  shared_preferences_ohos: ^2.2.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

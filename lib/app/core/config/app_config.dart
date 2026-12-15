@@ -93,9 +93,14 @@ class AppConfig {
   // ---------------------------------------------------------------------------
   /// dev（开发）环境后端根地址
   ///
-  /// 域名已解析到腾讯云服务器 134.175.61.58，对应服务器上的 dev 实例；
-  /// 本地起后端调试时可用 `--dart-define=API_ORIGIN=http://127.0.0.1:8000` 覆盖。
-  static const String devOrigin = 'https://dev-api.jfyqlgc.cn';
+  /// 【临时方案】dev-api.jfyqlgc.cn 域名备案尚未下来，直接访问会被腾讯云拦截并跳转到
+  /// dnspod 拦截页，因此暂时改用服务器公网 IP + 端口直连 dev 实例。
+  /// 该地址已实测 /health 返回 {"status":"ok"}；由于是 http 明文地址，需要客户端放行明文流量：
+  /// - Android 主 manifest 已开启 android:usesCleartextTraffic="true"
+  /// - iOS Info.plist 已为 134.175.61.58 配置 ATS 例外（上线前需移除）
+  /// 备案完成、域名恢复可访问后，务必把这里改回 https://dev-api.jfyqlgc.cn。
+  /// 本地调试仍可用 --dart-define=API_ORIGIN=... 覆盖（优先级最高，不受此默认值影响）。
+  static const String devOrigin = 'http://134.175.61.58:8003';
 
   /// uat（预发）环境后端根地址
   ///
