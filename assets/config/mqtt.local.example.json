@@ -1,0 +1,10 @@
+{
+  "MQTT_ENABLED": "false",
+  "MQTT_HOST": "ze0e6c91.ala.cn-shenzhen.emqxsl.cn",
+  "MQTT_PORT": "8883",
+  "MQTT_TLS": "true",
+  "MQTT_USERNAME": "",
+  "MQTT_PASSWORD": "",
+  "MQTT_TOPIC_PREFIX": "changhaogou-dev",
+  "MQTT_QOS": "1"
+}

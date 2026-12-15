@@ -148,4 +148,74 @@ class AppConfig {
 
   /// 接收响应的超时时间（图片上传等稍慢场景留足余量）
   static const Duration receiveTimeout = Duration(seconds: 20);
+
+  // ---------------------------------------------------------------------------
+  // MQTT 实时通知配置
+  // ---------------------------------------------------------------------------
+  // App 作为 MQTT 订阅者，连接云端 EMQX Broker，订阅「菜品变更」主题；
+  // 管理端上架 / 编辑 / 下架 / 重新上架菜品时后端会发布通知，App 收到后自动刷新列表。
+  //
+  // 凭据（用户名、密码）不写进仓库，通过编译参数临时传入，例如：
+  // ```
+  // flutter run --flavor dev -t lib/main_dev.dart \
+  //   --dart-define=MQTT_ENABLED=true \
+  //   --dart-define=MQTT_USERNAME=xxx \
+  //   --dart-define=MQTT_PASSWORD=xxx
+  // ```
+  // 其余参数（主机、端口、前缀等）与后端 dev 环境保持一致，已给出默认值。
+
+  /// 编译参数 MQTT_ENABLED：MQTT 总开关
+  ///
+  /// 默认关闭，避免未配置账号时 App 启动就反复重连并刷错误日志；
+  /// 调试或正式启用时传 `--dart-define=MQTT_ENABLED=true`。
+  static const bool mqttEnabled = bool.fromEnvironment('MQTT_ENABLED');
+
+  /// 编译参数 MQTT_HOST：MQTT Broker 主机地址（默认值与本地 backend/.env 一致）
+  static const String mqttHost = String.fromEnvironment(
+    'MQTT_HOST',
+    defaultValue: 'ze0e6c91.ala.cn-shenzhen.emqxsl.cn',
+  );
+
+  /// 编译参数 MQTT_PORT：MQTT Broker 端口（8883 为 MQTT over TLS 标准端口）
+  static const int mqttPort = int.fromEnvironment(
+    'MQTT_PORT',
+    defaultValue: 8883,
+  );
+
+  /// 编译参数 MQTT_TLS：是否使用 TLS 加密连接（EMQX Serverless 必须开启）
+  static const bool mqttTls = bool.fromEnvironment(
+    'MQTT_TLS',
+    defaultValue: true,
+  );
+
+  /// 编译参数 MQTT_USERNAME：MQTT 认证用户名（无默认值，由本地配置注入）
+  static const String mqttUsername = String.fromEnvironment('MQTT_USERNAME');
+
+  /// 编译参数 MQTT_PASSWORD：MQTT 认证密码（无默认值，由本地配置注入，禁止入库）
+  static const String mqttPassword = String.fromEnvironment('MQTT_PASSWORD');
+
+  /// 编译参数 MQTT_TOPIC_PREFIX：主题前缀，与后端发布主题保持同一命名空间
+  ///
+  /// 默认值与服务器 dev 环境 `/opt/caihaogou/env/dev.env` 中的
+  /// `MQTT_TOPIC_PREFIX=changhaogou-dev` 一致；若连本地后端（本地 backend/.env
+  /// 为 `changhaogou`）或其他环境，用 `--dart-define=MQTT_TOPIC_PREFIX=...` 覆盖。
+  static const String mqttTopicPrefix = String.fromEnvironment(
+    'MQTT_TOPIC_PREFIX',
+    defaultValue: 'changhaogou-dev',
+  );
+
+  /// 编译参数 MQTT_QOS：订阅消息的 QoS 等级（0 / 1 / 2，默认 1 至少投递一次）
+  static const int mqttQos = int.fromEnvironment('MQTT_QOS', defaultValue: 1);
+
+  /// 菜品变更通知主题：与后端 `app/core/mqtt.py` 中 `notify_dish` 发布的主题一致
+  static String get mqttDishUpdateTopic => '$mqttTopicPrefix/dish/update';
+
+  /// CA 根证书在安装包内的资源路径（对应 pubspec.yaml 中声明的 assets 项）
+  static const String mqttCaAsset = 'assets/certs/emqxsl-ca.crt';
+
+  /// 本地 MQTT 调试配置文件资源路径（仅 debug 模式读取，含密码，禁止提交）
+  ///
+  /// 用于 DevEco Studio 直接运行鸿蒙工程等无法传 `--dart-define-from-file`
+  /// 的场景，格式见 assets/config/README.md，加载逻辑见 MqttConfig.load。
+  static const String mqttLocalConfigAsset = 'assets/config/mqtt.local.json';
 }

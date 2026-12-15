@@ -4,6 +4,7 @@ import '../../data/services/auth_service.dart';
 import '../../data/services/dish_service.dart';
 import '../../modules/auth/auth_controller.dart';
 import '../../modules/home/home_controller.dart';
+import '../mqtt/mqtt_service.dart';
 import '../network/api_client.dart';
 
 /// 全局依赖初始化
@@ -13,9 +14,11 @@ import '../network/api_client.dart';
 class InitialBinding extends Bindings {
   /// 注册全局服务
   ///
-  /// 依赖顺序：ApiClient → AuthService / DishService → AuthController / HomeController。
-  /// HomeController 用 permanent 常驻，便于后续 MQTT 通知等页面外来源直接
-  /// Get.find 调用刷新；后续的 MQTT 客户端也在这里注册。
+  /// 依赖顺序：ApiClient → AuthService / DishService → AuthController / HomeController
+  /// → MqttService。
+  /// HomeController 用 permanent 常驻，便于 MQTT 通知到达时直接调用其
+  /// refreshDishes 刷新列表；MqttService 把刷新回调注入自身，收到后端
+  /// 菜品变更通知后触发刷新，启动即自动订阅（受 MQTT_ENABLED 开关控制）。
   @override
   void dependencies() {
     // 网络客户端：所有 service 共用同一个 Dio 实例
@@ -36,8 +39,14 @@ class InitialBinding extends Bindings {
       AuthController(Get.find<AuthService>()),
       permanent: true,
     );
-    Get.put<HomeController>(
+    final HomeController homeController = Get.put<HomeController>(
       HomeController(Get.find<DishService>()),
+      permanent: true,
+    );
+
+    // MQTT 实时通知：收到菜品变更消息后调用首页控制器的刷新方法
+    Get.put<MqttService>(
+      MqttService(onDishUpdated: homeController.refreshDishes),
       permanent: true,
     );
   }
