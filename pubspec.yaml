@@ -76,6 +76,22 @@ dependencies:
       path: packages/webview_flutter/webview_flutter
       ref: webview_flutter-v4.13.0-ohos-1.0.1
 
+  # 录音（客服长按发送语音）：使用 CPF-Flutter 的鸿蒙适配分支，
+  # 基于 record 6.1.2，一套 API 同时支持 Android / iOS / 鸿蒙
+  record:
+    git:
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_record.git
+      path: record
+      ref: 6.1.2-ohos-1.0.0
+
+  # 语音播放（客服语音气泡点击播放）：使用 openharmony-sig 的鸿蒙适配分支，
+  # 基于 audioplayers 6.5.1，含 Android / iOS / 鸿蒙三端实现
+  audioplayers:
+    git:
+      url: https://atomgit.com/openharmony-sig/flutter_audioplayers.git
+      path: packages/audioplayers
+      ref: 6.5.1-ohos-1.0.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

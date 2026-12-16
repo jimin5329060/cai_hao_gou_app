@@ -91,6 +91,8 @@ class ChatMessage {
     required this.msgType,
     this.content,
     this.imageUrl,
+    this.voiceUrl,
+    this.voiceDuration,
     this.orderId,
     this.clientMsgId,
     this.createdAt,
@@ -110,7 +112,7 @@ class ChatMessage {
   /// 发送方 id
   final int? senderId;
 
-  /// 消息类型：text 文本 / image 图片 / order 订单卡片
+  /// 消息类型：text 文本 / image 图片 / voice 语音 / order 订单卡片
   final String msgType;
 
   /// 文本内容
@@ -118,6 +120,12 @@ class ChatMessage {
 
   /// 图片地址
   final String? imageUrl;
+
+  /// 语音地址（语音消息专用）
+  final String? voiceUrl;
+
+  /// 语音时长（秒，语音消息专用）
+  final int? voiceDuration;
 
   /// 订单 id
   final int? orderId;
@@ -142,6 +150,12 @@ class ChatMessage {
 
   /// 是否系统消息
   bool get isSystem => senderType == 'system';
+
+  /// 是否语音消息
+  bool get isVoice => msgType == 'voice';
+
+  /// 语音时长展示文本（如 8″），用于语音气泡宽度与时长标签
+  String get voiceDurationText => '${voiceDuration ?? 0}″';
 
   /// 消息时间展示文本：当天显示 HH:mm，否则 MM-dd HH:mm
   String get timeText {
@@ -174,6 +188,8 @@ class ChatMessage {
       msgType: json['msg_type'] as String? ?? 'text',
       content: json['content'] as String?,
       imageUrl: json['image_url'] as String?,
+      voiceUrl: json['voice_url'] as String?,
+      voiceDuration: (json['voice_duration'] as num?)?.toInt(),
       orderId: (json['order_id'] as num?)?.toInt(),
       clientMsgId: json['client_msg_id'] as String?,
       createdAt: _parseDateTime(json['created_at']),

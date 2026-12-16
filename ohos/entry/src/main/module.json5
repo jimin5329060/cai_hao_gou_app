@@ -47,6 +47,17 @@
           "when": "inuse"
         }
       },
+      // 客服长按发送语音，record_ohos 的 PermissionManager 会在录音前申请该权限；
+      // 未声明时其 requestPermissionsFromUser 直接失败且不回调 result，
+      // 导致 Dart 侧 hasPermission 永久等待、长按按钮看起来毫无反应
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:microphone_permission_reason",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
     ]
   }
 }

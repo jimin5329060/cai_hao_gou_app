@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -33,10 +36,11 @@ class _ChatDisplayItem {
 ///
 /// 聊天交互：
 /// - 顶部细条展示 WebSocket 实时连接状态；
-/// - 中间倒序展示文本 / 图片 / 订单卡片 / 系统消息气泡，进入时直接停在最新消息，
+/// - 中间倒序展示文本 / 图片 / 语音 / 订单卡片 / 系统消息气泡，进入时直接停在最新消息，
 ///   顶部支持加载更早历史，拖动列表自动收起键盘；
 /// - 点击聊天区域空白处收起软键盘；
-/// - 底部输入框发送文本，快捷按钮发送图片（拍照 / 相册）与订单卡片；
+/// - 底部输入框发送文本，快捷按钮发送图片（拍照 / 相册）与订单卡片，
+///  「语音」按钮长按录音、松开发送、上滑取消；点击语音气泡播放；
 /// - 进入页面自动加载长期会话与最新消息并标记已读，收到新消息自动滚动到底部。
 class CustomerServicePage extends StatefulWidget {
   /// 构造在线客服页面
@@ -64,6 +68,30 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
 
   /// 文本输入框焦点控制
   final FocusNode _focusNode = FocusNode();
+
+  /// 语音播放器：整页共用一个，播放新语音前先停止上一条
+  final AudioPlayer _voicePlayer = AudioPlayer();
+
+  /// 语音播放结束监听句柄（播放完成自动恢复为未播放图标）
+  late final StreamSubscription<void> _voiceCompleteSubscription;
+
+  /// 当前正在播放的语音 URL（null 表示未在播放）
+  String? _playingVoiceUrl;
+
+  /// 长按语音按钮的识别定时器（长按 350ms 后开始录音）
+  Timer? _voicePressTimer;
+
+  /// 本次长按是否已触发录音（避免重复触发与误判松手）
+  bool _voicePressTriggered = false;
+
+  /// 「语音」按钮当前是否被按住（用于按下态高亮，确认手指确实命中了按钮）
+  bool _voicePressing = false;
+
+  /// 录音期间手指相对按下点的垂直位移（负数表示上滑）
+  double _recordDragDy = 0;
+
+  /// 是否已进入「上滑取消」区域
+  bool _recordCancelZone = false;
 
   /// 底部滚动信号监听句柄
   late final Worker _scrollWorker;
@@ -97,12 +125,20 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
       _controller.scrollSignal,
       (_) => _scrollToBottom(),
     );
+    _voiceCompleteSubscription = _voicePlayer.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() => _playingVoiceUrl = null);
+      }
+    });
   }
 
   /// 释放监听、输入控制器与滚动控制器
   @override
   void dispose() {
     _scrollWorker.dispose();
+    _voicePressTimer?.cancel();
+    _voiceCompleteSubscription.cancel();
+    unawaited(_voicePlayer.dispose());
     _textController.dispose();
     _focusNode.dispose();
     _scrollController.dispose();
@@ -180,18 +216,29 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('在线客服')),
-      // 点击聊天区域任意非输入控件位置时收起软键盘；子级按钮/输入框手势优先响应
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: _dismissKeyboard,
-        child: Column(
-          children: <Widget>[
-            _buildConnectionBar(),
-            _buildClosedBanner(),
-            Expanded(child: _buildMessages()),
-            _buildComposer(),
-          ],
-        ),
+      // 录音浮层盖在聊天页之上：点击聊天区域任意非输入控件位置时收起软键盘；
+      // 子级按钮/输入框手势优先响应
+      body: Stack(
+        children: <Widget>[
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: _dismissKeyboard,
+            child: Column(
+              children: <Widget>[
+                _buildConnectionBar(),
+                _buildClosedBanner(),
+                Expanded(child: _buildMessages()),
+                _buildComposer(),
+              ],
+            ),
+          ),
+          // 录音期间显示居中浮层，秒数与取消态由内部 Obx 局部刷新
+          Obx(
+            () => _controller.isRecording.value
+                ? _buildRecordingOverlay()
+                : const SizedBox.shrink(),
+          ),
+        ],
       ),
     );
   }
@@ -527,6 +574,10 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
       bottomLeft: Radius.circular(isUser ? 12.r : 4.r),
       bottomRight: Radius.circular(isUser ? 4.r : 12.r),
     );
+    // 语音气泡：宽度随秒数变化，点击播放/暂停
+    if (message.msgType == 'voice') {
+      return _buildVoiceMessageItem(message, isUser: isUser);
+    }
     // 图片气泡用紧贴图片的裁剪圆角，其它气泡用普通圆角容器
     if (message.msgType == 'image') {
       final String url = message.imageUrl ?? '';
@@ -658,6 +709,146 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
       message.timeText,
       style: TextStyle(fontSize: 10.5.sp, color: AppTheme.textSecondary),
     );
+  }
+
+  /// 构建语音消息行：头像、气泡与时间标签，布局规则与文本气泡一致
+  Widget _buildVoiceMessageItem(ChatMessage message, {required bool isUser}) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 12.h),
+      child: Row(
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (!isUser) ...<Widget>[_buildAgentAvatar(), SizedBox(width: 8.w)],
+          Flexible(
+            child: Column(
+              crossAxisAlignment: isUser
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: <Widget>[
+                _buildVoiceBubble(message, isUser: isUser),
+                SizedBox(height: 4.h),
+                _buildTimeText(message),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建语音气泡
+  ///
+  /// 宽度随秒数线性增长（最短 90.w、最长 220.w），内部为播放/暂停图标、
+  /// 简化声波条与时长文案；点击整条气泡即可播放或暂停。
+  Widget _buildVoiceBubble(ChatMessage message, {required bool isUser}) {
+    final int duration = (message.voiceDuration ?? 0).clamp(1, 60);
+    final double width = (72.w + duration * 2.6.w).clamp(90.w, 220.w);
+    final String? url = message.voiceUrl;
+    final bool playing =
+        url != null && url.isNotEmpty && _playingVoiceUrl == url;
+    final Color foreground = isUser ? Colors.white : AppTheme.textPrimary;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _toggleVoicePlayback(message),
+      child: Container(
+        width: width,
+        height: 42.h,
+        padding: EdgeInsets.symmetric(horizontal: 10.w),
+        decoration: BoxDecoration(
+          color: isUser ? AppTheme.brandGreen : Colors.white,
+          borderRadius: BorderRadius.circular(12.r),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              playing ? Icons.pause_circle_filled : Icons.play_circle_outline,
+              size: 21.r,
+              color: isUser ? Colors.white : AppTheme.brandGreen,
+            ),
+            SizedBox(width: 7.w),
+            Expanded(
+              child: _buildVoiceWaveform(
+                active: playing,
+                color: foreground.withValues(alpha: playing ? 0.95 : 0.55),
+              ),
+            ),
+            SizedBox(width: 6.w),
+            Text(
+              message.voiceDurationText,
+              style: TextStyle(
+                fontSize: 11.5.sp,
+                color: foreground.withValues(alpha: 0.75),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建语音气泡内的简化声波条
+  ///
+  /// 播放中提高不透明度，仅作视觉反馈，不表示真实音频振幅。
+  Widget _buildVoiceWaveform({required bool active, required Color color}) {
+    const List<double> heights = <double>[
+      0.35,
+      0.65,
+      1.0,
+      0.55,
+      0.8,
+      0.45,
+      0.9,
+      0.5,
+    ];
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        for (final double ratio in heights)
+          Container(
+            width: 2.5.w,
+            height: 16.h * ratio,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: active ? 1.0 : 0.75),
+              borderRadius: BorderRadius.circular(2.r),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 点击语音气泡：播放 / 暂停 / 停止当前语音
+  ///
+  /// 整页共用一个播放器，切换语音前先 stop，保证同时只有一条在播放；
+  /// 播放完成由 initState 注册的监听恢复图标。
+  Future<void> _toggleVoicePlayback(ChatMessage message) async {
+    final String? url = message.voiceUrl;
+    if (url == null || url.isEmpty) {
+      _showTip('语音不可用');
+      return;
+    }
+    try {
+      if (_playingVoiceUrl == url) {
+        await _voicePlayer.stop();
+        if (mounted) {
+          setState(() => _playingVoiceUrl = null);
+        }
+        return;
+      }
+      await _voicePlayer.stop();
+      await _voicePlayer.play(UrlSource(url));
+      if (mounted) {
+        setState(() => _playingVoiceUrl = url);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _playingVoiceUrl = null);
+      }
+      _showTip('语音播放失败');
+    }
   }
 
   /// 构建图片消息气泡，点击可全屏预览并缩放
@@ -1175,6 +1366,8 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
                       label: '订单卡片',
                       onTap: busy ? null : _showOrderPicker,
                     ),
+                    SizedBox(width: 8.w),
+                    _buildVoiceRecordButton(busy: busy),
                     if (isUploading) ...<Widget>[
                       SizedBox(width: 10.w),
                       SizedBox(
@@ -1186,7 +1379,7 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
                       ),
                       SizedBox(width: 5.w),
                       Text(
-                        '图片上传中…',
+                        '上传中…',
                         style: TextStyle(
                           fontSize: 11.5.sp,
                           color: AppTheme.textSecondary,
@@ -1273,6 +1466,37 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
     );
   }
 
+  /// 构建快捷操作胶囊的统一外观（图标 + 文案 + 触摸目标）
+  ///
+  /// 「图片」「订单卡片」「语音」共用此组件，保证高度、内边距、圆角、
+  /// 图标尺寸、字号与颜色完全一致；差异只在外层手势（普通点击 / 长按录音）
+  /// 与按下态底色，避免各按钮样式各自漂移。
+  Widget _buildComposerChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) {
+    return ConstrainedBox(
+      // 三个胶囊统一的最小触摸目标，避免语音按钮比其它两个更高更宽
+      constraints: BoxConstraints(minHeight: 44.h, minWidth: 64.w),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(icon, size: 18.r, color: color),
+            SizedBox(width: 4.w),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12.sp, color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// 构建底部快捷操作胶囊按钮
   Widget _buildComposerAction({
     required IconData icon,
@@ -1289,22 +1513,187 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 16.r, color: color),
-              SizedBox(width: 4.w),
-              Text(
-                label,
-                style: TextStyle(fontSize: 12.sp, color: color),
-              ),
-            ],
-          ),
+        child: _buildComposerChip(icon: icon, label: label, color: color),
+      ),
+    );
+  }
+
+  /// 构建「语音」快捷按钮
+  ///
+  /// 使用 [Listener] 直接监听指针事件而非 GestureDetector：
+  /// 长按识别与随后上滑属于同一手势，GestureDetector 的长按胜出后会把拖拽判定让出，
+  /// 导致无法在同一按压过程里检测「上滑取消」；Listener 可稳定收到全部 move/up 事件。
+  Widget _buildVoiceRecordButton({required bool busy}) {
+    final bool pressed = _voicePressing && !busy;
+    final Color color = busy
+        ? AppTheme.textSecondary.withValues(alpha: 0.6)
+        : AppTheme.textPrimary;
+    return Material(
+      // 按住时变浅绿，让用户明确知道手指已经命中按钮
+      color: pressed ? const Color(0xFFD9EFE6) : const Color(0xFFF2F3F5),
+      borderRadius: BorderRadius.circular(999),
+      child: Listener(
+        // opaque：整个胶囊区域（含内边距空白）都参与命中测试，
+        // 默认 deferToChild 时只有图标/文字绘制区能收到 PointerDownEvent
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: busy ? null : _onVoicePointerDown,
+        onPointerMove: busy ? null : _onVoicePointerMove,
+        onPointerUp: busy ? null : _onVoicePointerUp,
+        onPointerCancel: busy ? null : _onVoicePointerCancel,
+        child: _buildComposerChip(
+          icon: Icons.mic_none,
+          label: '语音',
+          color: color,
         ),
       ),
     );
+  }
+
+  /// 手指按下「语音」按钮：立即给出按下态并启动 350ms 长按识别定时器
+  void _onVoicePointerDown(PointerDownEvent _) {
+    _voicePressTimer?.cancel();
+    _voicePressTriggered = false;
+    _recordDragDy = 0;
+    _recordCancelZone = false;
+    if (mounted) {
+      setState(() => _voicePressing = true);
+    }
+    _voicePressTimer = Timer(const Duration(milliseconds: 350), () async {
+      _voicePressTriggered = true;
+      _recordDragDy = 0;
+      _recordCancelZone = false;
+      final String? error = await _controller.startVoiceRecording();
+      if (!mounted || error == null) {
+        return;
+      }
+      _showTip(error);
+    });
+  }
+
+  /// 手指移动：累计垂直位移，超过 80 逻辑像素的上滑进入「取消」区域
+  void _onVoicePointerMove(PointerMoveEvent event) {
+    if (!_voicePressTriggered || !_controller.isRecording.value) {
+      return;
+    }
+    _recordDragDy += event.delta.dy;
+    final bool nowCancel = _recordDragDy < -80;
+    if (nowCancel != _recordCancelZone) {
+      setState(() => _recordCancelZone = nowCancel);
+    }
+  }
+
+  /// 手指抬起：按当前是否处于取消区决定丢弃还是发送录音
+  ///
+  /// 短按（未达 350ms）不会开始录音，明确提示需要长按；
+  /// 长按已触发但录音启动仍在途时，通知控制器放弃在途启动，避免浮层卡住。
+  void _onVoicePointerUp(PointerUpEvent _) {
+    _voicePressTimer?.cancel();
+    _voicePressTimer = null;
+    if (mounted) {
+      setState(() => _voicePressing = false);
+    }
+    if (!_voicePressTriggered) {
+      _showTip('请长按「语音」按钮开始录音');
+      return;
+    }
+    _voicePressTriggered = false;
+    final bool cancel = _recordCancelZone;
+    final bool started = _controller.isRecording.value;
+    _recordDragDy = 0;
+    _recordCancelZone = false;
+    if (!started) {
+      // iOS/鸿蒙首次长按会弹系统授权框，用户抬手去点「允许」时录音尚未启动；
+      // 此时放弃在途启动并给出引导，避免表现为「按了没反应」或覆盖真正的错误提示
+      if (_controller.isVoiceStarting) {
+        _controller.abandonPendingVoiceStart();
+        _showTip('正在获取麦克风权限，授权后请再长按一次录音');
+      }
+      return;
+    }
+    unawaited(_finishVoiceRecording(cancel: cancel));
+  }
+
+  /// 指针被系统取消（来电、手势冲突等）：一律丢弃录音
+  void _onVoicePointerCancel(PointerCancelEvent _) {
+    _voicePressTimer?.cancel();
+    _voicePressTimer = null;
+    if (mounted) {
+      setState(() => _voicePressing = false);
+    }
+    if (!_voicePressTriggered) {
+      return;
+    }
+    _voicePressTriggered = false;
+    _recordDragDy = 0;
+    _recordCancelZone = false;
+    if (!_controller.isRecording.value) {
+      // 仅在启动确实在途时才标记放弃，避免影响已经结束的启动流程
+      if (_controller.isVoiceStarting) {
+        _controller.abandonPendingVoiceStart();
+      }
+      return;
+    }
+    unawaited(_finishVoiceRecording(cancel: true));
+  }
+
+  /// 统一收尾录音：把控制器返回的错误提示给用户
+  Future<void> _finishVoiceRecording({required bool cancel}) async {
+    final String? error = await _controller.stopVoiceRecording(cancel: cancel);
+    if (!mounted || error == null) {
+      return;
+    }
+    _showTip(error);
+  }
+
+  /// 构建录音浮层
+  ///
+  /// 居中卡片展示已录制秒数；上滑进入取消区后变红并提示「松开取消」。
+  /// 浮层不拦截手势：录音的 move/up 仍由「语音」按钮的 Listener 接收。
+  Widget _buildRecordingOverlay() {
+    return Obx(() {
+      final int seconds = _controller.recordingSeconds.value;
+      final bool cancel = _recordCancelZone;
+      return Positioned.fill(
+        child: Container(
+          color: Colors.black54,
+          alignment: Alignment.center,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 28.w, vertical: 22.h),
+            decoration: BoxDecoration(
+              color: cancel ? const Color(0xFFFDECEC) : Colors.white,
+              borderRadius: BorderRadius.circular(16.r),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  cancel ? Icons.cancel : Icons.mic,
+                  size: 36.r,
+                  color: cancel ? Colors.red : AppTheme.brandGreen,
+                ),
+                SizedBox(height: 10.h),
+                Text(
+                  cancel ? '松开取消' : '$seconds s',
+                  style: TextStyle(
+                    fontSize: 19.sp,
+                    fontWeight: FontWeight.w600,
+                    color: cancel ? Colors.red : AppTheme.textPrimary,
+                  ),
+                ),
+                SizedBox(height: 6.h),
+                Text(
+                  cancel ? '松手放弃这条语音' : '松开发送 · 上滑取消',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   /// 发送文本消息

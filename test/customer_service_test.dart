@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// 单元测试：客服即时通信数据模型
 ///
-/// 覆盖：会话资料/未读数解析、文本/图片/订单卡片消息解析、订单嵌套明细解析、
+/// 覆盖：会话资料/未读数解析、文本/图片/语音/订单卡片消息解析、订单嵌套明细解析、
 /// 缺失字段容错以及当天/跨天消息时间展示格式。
 void main() {
   group('客服会话模型', () {
@@ -126,6 +126,37 @@ void main() {
       expect(msg.order!.items.length, 1);
       expect(msg.order!.items.single.dishName, '有机青菜');
       expect(msg.order!.items.single.lineTotalText, '¥30.00');
+    });
+
+    test('解析语音消息的地址与时长', () {
+      final ChatMessage voice = ChatMessage.fromJson(<String, dynamic>{
+        'id': 7,
+        'conversation_id': 11,
+        'sender_type': 'user',
+        'sender_id': 7,
+        'msg_type': 'voice',
+        'voice_url': 'http://example.com/chat.m4a',
+        'voice_duration': 8,
+        'created_at': '2026-12-16T10:06:00',
+      });
+
+      expect(voice.isVoice, isTrue);
+      expect(voice.msgType, 'voice');
+      expect(voice.voiceUrl, 'http://example.com/chat.m4a');
+      expect(voice.voiceDuration, 8);
+      expect(voice.voiceDurationText, '8″');
+      expect(voice.imageUrl, isNull);
+
+      // 老消息没有语音字段时保持为空，不影响解析
+      final ChatMessage legacy = ChatMessage.fromJson(<String, dynamic>{
+        'id': 8,
+        'msg_type': 'text',
+        'content': '旧消息',
+      });
+      expect(legacy.isVoice, isFalse);
+      expect(legacy.voiceUrl, isNull);
+      expect(legacy.voiceDuration, isNull);
+      expect(legacy.voiceDurationText, '0″');
     });
 
     test('当天消息显示 HH:mm，跨天消息显示 MM-dd HH:mm', () {
@@ -291,6 +322,37 @@ void main() {
       expect(groups[2].single.id, 4);
       expect(groups[3].single.id, 5);
       expect(groups[4].single.id, 6);
+    });
+
+    test('同一分钟内的连续语音消息不参与图片合并', () {
+      final DateTime t = DateTime(2026, 12, 16, 10, 30, 0);
+      final List<ChatMessage> list = <ChatMessage>[
+        ChatMessage(
+          id: 1,
+          conversationId: 11,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'voice',
+          voiceUrl: 'a.m4a',
+          voiceDuration: 5,
+          createdAt: t,
+        ),
+        ChatMessage(
+          id: 2,
+          conversationId: 11,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'voice',
+          voiceUrl: 'b.m4a',
+          voiceDuration: 6,
+          createdAt: t.add(const Duration(seconds: 8)),
+        ),
+      ];
+
+      final List<List<ChatMessage>> groups = groupChatMessagesForDisplay(list);
+      expect(groups.length, 2);
+      expect(groups[0].single.id, 1);
+      expect(groups[1].single.id, 2);
     });
 
     test('缺少创建时间的图片不参与合并', () {

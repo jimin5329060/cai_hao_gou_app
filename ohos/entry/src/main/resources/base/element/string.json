@@ -27,6 +27,10 @@
     {
       "name": "camera_permission_reason",
       "value": "用于拍照更换个人头像"
+    },
+    {
+      "name": "microphone_permission_reason",
+      "value": "用于录制并发送客服语音消息"
     }
   ]
 }

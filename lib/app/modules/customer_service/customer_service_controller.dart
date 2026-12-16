@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../core/network/customer_service_socket.dart';
@@ -15,7 +17,7 @@ import '../../data/services/order_service.dart';
 ///
 /// 职责：
 /// 1. 加载当前用户长期会话与最新历史消息，进入客服 Tab 时标记已读；
-/// 2. 发送文本、图片（选择 + 上传 + 发送）、订单卡片消息；
+/// 2. 发送文本、图片（选择 + 上传 + 发送）、语音（长按录音 + 上传 + 发送）、订单卡片消息；
 /// 3. 上拉加载更早历史消息；
 /// 4. 维护客服 WebSocket 长连接，接收客服回复 / 会话变更并实时刷新未读数；
 /// 5. 断线重连成功后通过 REST 补拉遗漏消息，避免消息丢失；
@@ -36,6 +38,16 @@ class CustomerServiceController extends GetxController {
   /// 每页历史消息条数
   static const int pageSize = 20;
 
+  /// 单条语音最长时长（秒）：到时自动结束并发送，与后端 voice_duration 上限一致
+  static const int maxVoiceDurationSeconds = 60;
+
+  /// 麦克风权限检查超时时间
+  ///
+  /// 鸿蒙 record_ohos 在 module.json5 未声明 MICROPHONE 权限时，
+  /// requestPermissionsFromUser 走 catch 分支且不回调 MethodResult，
+  /// Dart 侧 hasPermission 会永久挂起；加超时兜底保证界面至少能给出提示。
+  static const Duration voicePermissionTimeout = Duration(seconds: 5);
+
   /// 当前用户长期会话（尚未发起会话时为 null）
   final Rxn<ChatConversation> conversation = Rxn<ChatConversation>();
 
@@ -54,8 +66,14 @@ class CustomerServiceController extends GetxController {
   /// 是否正在发送消息（防重复提交）
   final RxBool isSending = false.obs;
 
-  /// 是否正在上传图片
+  /// 是否正在上传图片或语音
   final RxBool isUploading = false.obs;
+
+  /// 是否正在录音（驱动页面录音浮层显隐）
+  final RxBool isRecording = false.obs;
+
+  /// 当前录音已持续秒数（0~60，驱动浮层计时文案）
+  final RxInt recordingSeconds = 0.obs;
 
   /// 首次加载失败提示（空串表示无错误）
   final RxString errorMessage = ''.obs;
@@ -68,6 +86,29 @@ class CustomerServiceController extends GetxController {
 
   /// 客服 WebSocket 封装
   CustomerServiceSocket? _socket;
+
+  /// 录音器实例（仅在录音期间存在，结束或取消后立即释放）
+  AudioRecorder? _voiceRecorder;
+
+  /// 录音计时器：每秒刷新录音秒数，到 60 秒自动结束
+  Timer? _voiceTimer;
+
+  /// 本次录音的临时文件路径
+  String? _voiceFilePath;
+
+  /// 录音启动在途时用户是否已提前松手放弃
+  ///
+  /// 鸿蒙/iOS 首次授权弹窗或插件启动较慢时，startVoiceRecording 可能还没把
+  /// isRecording 置为 true 用户就已松手；此标记让在途启动拿到录音器后立即取消，
+  /// 避免录音浮层在松手后突然出现、又因为收不到 up 事件而一直卡住。
+  bool _voiceStartAbandoned = false;
+
+  /// 录音启动流程（权限检查 + 插件启动）是否仍在进行
+  bool _voiceStarting = false;
+
+  /// 供页面判断松手时录音是否还处于启动在途阶段，避免把真正的启动失败
+  /// 误判成"授权弹窗"，从而覆盖掉错误信息或给出不准确的引导。
+  bool get isVoiceStarting => _voiceStarting;
 
   /// 当前是否停留在「在线客服」底部 Tab（仅此时收到客服消息自动标记已读）
   bool _isTabActive = false;
@@ -92,6 +133,7 @@ class CustomerServiceController extends GetxController {
   void onUserChanged(dynamic user) {
     _sessionToken++;
     if (user == null) {
+      _discardRecording();
       _socket?.dispose();
       _socket = null;
       _isTabActive = false;
@@ -128,9 +170,36 @@ class CustomerServiceController extends GetxController {
   /// 页面销毁时释放 WebSocket 长连接与重连定时器
   @override
   void onClose() {
+    _discardRecording();
     _socket?.dispose();
     _socket = null;
     super.onClose();
+  }
+
+  /// 放弃尚未完成的录音启动流程
+  ///
+  /// 页面松手时若录音还没真正开始（权限检查或插件启动仍在途），调用本方法做标记；
+  /// 在途的 [startVoiceRecording] 会在拿到录音器后自行取消并释放，不留下悬挂录音。
+  void abandonPendingVoiceStart() {
+    _voiceStartAbandoned = true;
+  }
+
+  /// 丢弃当前录音（退出登录 / 控制器销毁时调用）
+  ///
+  /// 只做本地清理：取消计时器、取消录音并释放录音器、清空临时路径与界面状态，
+  /// 不上传、不发送任何消息。
+  void _discardRecording() {
+    _voiceTimer?.cancel();
+    _voiceTimer = null;
+    final AudioRecorder? recorder = _voiceRecorder;
+    _voiceRecorder = null;
+    _voiceFilePath = null;
+    isRecording.value = false;
+    recordingSeconds.value = 0;
+    if (recorder != null) {
+      // 先取消再释放，避免两个平台调用并发竞争同一个录音器
+      unawaited(recorder.cancel().whenComplete(recorder.dispose));
+    }
   }
 
   /// 生成客户端消息唯一 id（用于后端幂等去重）
@@ -442,6 +511,178 @@ class CustomerServiceController extends GetxController {
       return null;
     } finally {
       isUploading.value = false;
+    }
+  }
+
+  /// 开始录音（页面长按「语音」按钮时调用）
+  ///
+  /// 流程：检查麦克风权限 → 以 AAC/M4A 格式录到系统临时目录 → 启动每秒计时。
+  /// 录音文件后缀 .m4a 与 aacLc 编码器的 MPEG-4 容器一致，后端按该后缀放行。
+  /// 使用系统临时目录可避免额外引入 path_provider 依赖，三端均可写。
+  /// 返回 null 表示成功；返回字符串表示失败原因（可直接提示用户）。
+  Future<String?> startVoiceRecording() async {
+    if (isRecording.value || isUploading.value || isSending.value) {
+      return null;
+    }
+    final int token = _sessionToken;
+    final AudioRecorder recorder = AudioRecorder();
+    _voiceStartAbandoned = false;
+    _voiceStarting = true;
+    try {
+      // 超时兜底：鸿蒙端权限未声明时插件不回调 result，避免长按后无任何反馈
+      bool granted;
+      try {
+        granted = await recorder.hasPermission().timeout(
+          voicePermissionTimeout,
+        );
+      } on TimeoutException {
+        await recorder.dispose();
+        return '麦克风权限检查超时，请确认已授权麦克风';
+      }
+      if (!granted) {
+        await recorder.dispose();
+        return '没有麦克风权限，请在系统设置中开启';
+      }
+      // 权限请求返回前账号已切换/退出：释放录音器，不启动录音
+      if (token != _sessionToken) {
+        await recorder.dispose();
+        return null;
+      }
+      final String path =
+          '${Directory.systemTemp.path}/cs_voice_'
+          '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(10000)}.m4a';
+      await recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 64000,
+          sampleRate: 44100,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+      // 启动在途期间用户已松手：立刻取消，不要让浮层在无人按压时弹出
+      if (_voiceStartAbandoned) {
+        _voiceStartAbandoned = false;
+        await recorder.cancel().whenComplete(recorder.dispose);
+        return null;
+      }
+      if (token != _sessionToken) {
+        await recorder.cancel().whenComplete(recorder.dispose);
+        return null;
+      }
+      _voiceRecorder = recorder;
+      _voiceFilePath = path;
+      recordingSeconds.value = 0;
+      isRecording.value = true;
+      _voiceTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        final int next = recordingSeconds.value + 1;
+        if (next >= maxVoiceDurationSeconds) {
+          recordingSeconds.value = maxVoiceDurationSeconds;
+          // 到 60 秒自动结束并发送；此处不等待结果，状态由 stopVoiceRecording 收尾
+          unawaited(stopVoiceRecording(cancel: false));
+          return;
+        }
+        recordingSeconds.value = next;
+      });
+      return null;
+    } catch (_) {
+      // 启动失败时确保录音器资源释放，避免一直占用麦克风
+      unawaited(recorder.cancel().whenComplete(recorder.dispose));
+      return '无法开始录音，请检查麦克风权限';
+    } finally {
+      // 无论启动成功、失败还是被放弃，都结束在途标记
+      _voiceStarting = false;
+    }
+  }
+
+  /// 结束录音（页面松开「语音」按钮 / 上滑取消 / 计时到上限时调用）
+  ///
+  /// [cancel] 为 true 时直接丢弃录音，不上传不发送；为 false 时上传音频文件，
+  /// 再以 msg_type=voice 发送（附 voice_url 与 voice_duration）。
+  /// 返回 null 表示成功或用户取消；返回字符串表示失败原因（可直接提示用户）。
+  Future<String?> stopVoiceRecording({required bool cancel}) async {
+    if (!isRecording.value || _voiceRecorder == null) {
+      return null;
+    }
+    final int token = _sessionToken;
+    final AudioRecorder recorder = _voiceRecorder!;
+    final String? path = _voiceFilePath;
+    final int duration = recordingSeconds.value;
+    _voiceTimer?.cancel();
+    _voiceTimer = null;
+    _voiceRecorder = null;
+    _voiceFilePath = null;
+    isRecording.value = false;
+
+    if (cancel) {
+      await recorder.cancel().whenComplete(recorder.dispose);
+      recordingSeconds.value = 0;
+      return null;
+    }
+
+    try {
+      final String? savedPath = await recorder.stop();
+      await recorder.dispose();
+      final String filePath = savedPath ?? path ?? '';
+      if (filePath.isEmpty) {
+        return '录音失败，请重试';
+      }
+      final File file = File(filePath);
+      if (!await file.exists()) {
+        return '录音失败，请重试';
+      }
+      // 不足 1 秒按太短处理，与后端 voice_duration >= 1 的校验保持一致
+      if (duration < 1) {
+        return '录音时间太短，请重新录制';
+      }
+      final List<int> bytes = await file.readAsBytes();
+      // 读完立即删除临时文件，避免长期占用设备存储
+      try {
+        await file.delete();
+      } catch (_) {
+        // 删除失败不影响发送
+      }
+      if (token != _sessionToken) {
+        return null;
+      }
+
+      isUploading.value = true;
+      final bool wasNewConversation = conversation.value == null;
+      try {
+        final String url = await _service.uploadVoice(
+          bytes: bytes,
+          filename: 'voice.m4a',
+        );
+        if (url.isEmpty) {
+          return '语音上传失败，请稍后重试';
+        }
+        final ChatMessage msg = await _service.sendMessage(
+          msgType: 'voice',
+          voiceUrl: url,
+          voiceDuration: duration,
+          clientMsgId: _createClientMsgId(),
+        );
+        if (token != _sessionToken) {
+          return null;
+        }
+        _upsertMessage(msg);
+        scrollSignal.value++;
+        if (wasNewConversation) {
+          await _afterFirstMessage();
+        }
+        return null;
+      } on ApiException catch (error) {
+        return error.message;
+      } catch (_) {
+        return '语音发送失败，请稍后重试';
+      } finally {
+        isUploading.value = false;
+      }
+    } catch (_) {
+      unawaited(recorder.cancel().whenComplete(recorder.dispose));
+      return '录音结束失败，请重试';
+    } finally {
+      recordingSeconds.value = 0;
     }
   }
 
