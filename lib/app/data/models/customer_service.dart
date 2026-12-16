@@ -191,6 +191,69 @@ class ChatMessage {
   }
 }
 
+/// 把消息列表转换为「展示单元」分组
+///
+/// 仅在同时满足以下全部条件时，才把多条图片消息合并进同一个展示单元：
+/// 1. 都是图片消息（[ChatMessage.msgType] 为 image）且都有创建时间；
+/// 2. 在原列表中连续出现（中间没有其它消息插入）；
+/// 3. 发送方相同（sender_type 与 sender_id 都一致）；
+/// 4. 创建时间落在同一自然分钟（年/月/日/时/分完全相同）。
+///
+/// 这样同一分钟内连续发的多张图片在聊天页只占一个气泡、一个时间标签；
+/// 跨分钟、换发送方或中间夹了文字/订单消息时都会拆成独立展示单元。
+/// 返回的每个内层列表即一个展示单元（长度为 1 表示单条消息），整体保持原时间正序。
+List<List<ChatMessage>> groupChatMessagesForDisplay(
+  List<ChatMessage> messages,
+) {
+  final List<List<ChatMessage>> groups = <List<ChatMessage>>[];
+  List<ChatMessage>? currentImages;
+  ChatMessage? lastImage;
+
+  for (final ChatMessage message in messages) {
+    final bool isImage =
+        message.msgType == 'image' && message.createdAt != null;
+    if (isImage &&
+        currentImages != null &&
+        lastImage != null &&
+        _sameMinuteAndSender(lastImage, message)) {
+      // 与当前图片组合并：同一分钟、同一发送方且原列表里连续
+      currentImages.add(message);
+      lastImage = message;
+      continue;
+    }
+
+    // 不能并入上一组：结束当前图片组
+    currentImages = null;
+    lastImage = null;
+    if (isImage) {
+      // 新开一个图片组，并把同一个 List 引用放进 groups，
+      // 这样后续同类图片 add 到的正是结果里的那个组
+      currentImages = <ChatMessage>[message];
+      lastImage = message;
+      groups.add(currentImages);
+    } else {
+      // 非图片消息单独成组
+      groups.add(<ChatMessage>[message]);
+    }
+  }
+
+  return groups;
+}
+
+/// 判断两条图片消息是否属于同一自然分钟且由同一发送方发出
+bool _sameMinuteAndSender(ChatMessage a, ChatMessage b) {
+  if (a.senderType != b.senderType || a.senderId != b.senderId) {
+    return false;
+  }
+  final DateTime ta = a.createdAt!;
+  final DateTime tb = b.createdAt!;
+  return ta.year == tb.year &&
+      ta.month == tb.month &&
+      ta.day == tb.day &&
+      ta.hour == tb.hour &&
+      ta.minute == tb.minute;
+}
+
 /// 消息分页结果
 class ChatMessagePage {
   /// 构造消息分页结果

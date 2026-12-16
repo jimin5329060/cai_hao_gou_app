@@ -40,6 +40,11 @@ dependencies:
   # 纵向尺寸 .h、圆角/图标/正方形尺寸 .r，避免不同屏幕上显示不全。
   flutter_screenutil: ^5.9.3
 
+  # 瀑布流（Masonry）网格布局：首页菜品卡片高度随图片自适应、参差排列时使用。
+  # 纯 Dart 包（只依赖 flutter SDK，无原生平台通道），Android / iOS / 鸿蒙三端通用；
+  # 采用 0.7.x 的 SliverMasonryGrid，卡片只固定列宽，高度完全由内容决定。
+  flutter_staggered_grid_view: ^0.7.0
+
   # 纯 Dart 实现的 MQTT 客户端（不依赖平台原生插件，Android / iOS / 鸿蒙通用）
   # 用途：订阅后端发布的菜品变更通知，收到后自动刷新首页菜品列表
   mqtt_client: ^10.14.0

@@ -11,6 +11,24 @@ import '../../data/models/customer_service.dart';
 import '../../data/models/order.dart';
 import 'customer_service_controller.dart';
 
+/// 消息列表的展示单元
+///
+/// [messages] 为合并后的一组消息：普通消息只有 1 条，
+/// 同一分钟内连续图片会有多条；[key] 用组内首条消息 id 生成，
+/// 保证图片合并/拆分时列表项仍有稳定标识供Flutter复用 Element。
+class _ChatDisplayItem {
+  const _ChatDisplayItem({required this.key, required this.messages});
+
+  /// 列表项稳定 key 字符串（取组内首条消息 id）
+  final String key;
+
+  /// 该展示单元包含的消息（时间正序）
+  final List<ChatMessage> messages;
+
+  /// 是否为「同分钟连续图片」合并组
+  bool get isImageGroup => messages.length > 1;
+}
+
 /// 「在线客服」页面
 ///
 /// 聊天交互：
@@ -55,8 +73,9 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
     'customer-service-history-header',
   );
 
-  /// 消息列表项 key 前缀：完整 key 为前缀 + 消息 id
-  static const String _messageKeyPrefix = 'customer-service-message-';
+  /// 展示单元 key 前缀：完整 key 为前缀 + 展示单元内首条消息 id。
+  /// 与单条消息 key 分开，避免「图片合并成组」时新旧 key 混淆导致元素无法复用。
+  static const String _displayItemKeyPrefix = 'customer-service-display-';
 
   /// 列表是否使用倒序布局
   ///
@@ -372,9 +391,12 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
   /// 避免原图片消息被错配到新 URL 后重新加载而再次转圈。
   Widget _buildMessageList() {
     final List<ChatMessage> messages = _controller.messages;
+    // 把「同一分钟内连续图片」合并成展示单元；列表只按展示单元排布，
+    // 原始数据（分页、未读、滚动信号）仍以单条消息为准，不受展示合并影响。
+    final List<_ChatDisplayItem> items = _buildDisplayItems(messages);
     final bool hasMore = _controller.hasMore.value;
     // 尚未拿到真实高度时，消息较多或存在历史入口先按倒序渲染，避免首屏从顶部跳到底部
-    if (!_hasMeasuredListHeight && (messages.length > 3 || hasMore)) {
+    if (!_hasMeasuredListHeight && (items.length > 3 || hasMore)) {
       _shouldReverseList = true;
     }
     final bool topAligned = _topAlignList;
@@ -392,8 +414,8 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 12.h),
-        itemCount: messages.length + (hasMore ? 1 : 0),
-        // 根据稳定 key 反查该列表项在当前列表中的最新 builder 索引；
+        itemCount: items.length + (hasMore ? 1 : 0),
+        // 根据稳定 key 反查该展示单元在当前列表中的最新 builder 索引；
         // 返回 null 表示该 key 对应项已不存在，Flutter 会回收旧 Element
         findChildIndexCallback: (Key key) {
           if (key == _historyHeaderKey) {
@@ -401,47 +423,65 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
               return null;
             }
             // 顶部对齐时历史入口在最前；倒序时最后一项显示在最上方
-            return topAligned ? 0 : messages.length;
+            return topAligned ? 0 : items.length;
           }
           if (key is ValueKey<String> &&
-              key.value.startsWith(_messageKeyPrefix)) {
-            final int messageId =
-                int.tryParse(key.value.substring(_messageKeyPrefix.length)) ??
+              key.value.startsWith(_displayItemKeyPrefix)) {
+            final int firstMessageId =
+                int.tryParse(
+                  key.value.substring(_displayItemKeyPrefix.length),
+                ) ??
                 -1;
-            final int position = messages.indexWhere(
-              (ChatMessage message) => message.id == messageId,
+            final int position = items.indexWhere(
+              (_ChatDisplayItem item) =>
+                  item.messages.first.id == firstMessageId,
             );
             if (position < 0) {
               return null;
             }
-            // 顶部对齐时第 0 项可能是历史入口；倒序时越靠后的消息索引越小
+            // 顶部对齐时第 0 项可能是历史入口；倒序时越靠后的项索引越小
             return topAligned
                 ? position + (hasMore ? 1 : 0)
-                : messages.length - 1 - position;
+                : items.length - 1 - position;
           }
           return null;
         },
         itemBuilder: (BuildContext context, int index) {
           // 历史消息加载入口：顶部对齐时排在最前，倒序时排在最后（显示在最上方）
-          if (hasMore && index == (topAligned ? 0 : messages.length)) {
+          if (hasMore && index == (topAligned ? 0 : items.length)) {
             return KeyedSubtree(
               key: _historyHeaderKey,
               child: _buildHistoryHeader(),
             );
           }
           // 顶部对齐按数据正序（需跳过可能存在的历史入口）；倒序 index=0 为最新消息
-          final ChatMessage message =
-              messages[topAligned
+          final _ChatDisplayItem item =
+              items[topAligned
                   ? index - (hasMore ? 1 : 0)
-                  : messages.length - 1 - index];
-          // 以消息 id 作为稳定 key，保证新增消息时已有消息的气泡元素被复用
+                  : items.length - 1 - index];
+          // 以展示单元首条消息 id 作为稳定 key，保证新增图片时已有气泡元素被复用
           return KeyedSubtree(
-            key: ValueKey<String>('$_messageKeyPrefix${message.id}'),
-            child: _buildMessageItem(message),
+            key: ValueKey<String>('$_displayItemKeyPrefix${item.key}'),
+            child: item.isImageGroup
+                ? _buildImageGroupItem(item.messages)
+                : _buildMessageItem(item.messages.first),
           );
         },
       ),
     );
+  }
+
+  /// 把原始消息列表转换为页面展示单元列表
+  ///
+  /// 分组规则见 [groupChatMessagesForDisplay]；key 取组内首条消息 id，
+  /// 这样同一分钟内又有新图片进来时，已存在的分组 key 不变，气泡可平滑复用。
+  List<_ChatDisplayItem> _buildDisplayItems(List<ChatMessage> messages) {
+    return groupChatMessagesForDisplay(messages)
+        .map(
+          (List<ChatMessage> group) =>
+              _ChatDisplayItem(key: '${group.first.id}', messages: group),
+        )
+        .toList();
   }
 
   /// 构建列表顶部的历史消息加载入口
@@ -626,6 +666,265 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
   /// 使用带 KeepAlive 的独立图片组件，避免列表滚动时销毁重载。
   Widget _buildImageBubble(String url) {
     return _ChatImageBubble(url: url, onTap: () => _previewImage(url));
+  }
+
+  /// 构建「同一分钟内连续图片」合并后的气泡
+  ///
+  /// 微信式九宫格：最多平铺 9 张方形缩略图，超过 9 张时最后一张叠加「+N」蒙层；
+  /// 点击任意缩略图进入可左右滑动的全屏画廊，并定位到对应下标。
+  /// 发送方、头像与时间标签沿用普通气泡规则，整组只显示一次时间。
+  Widget _buildImageGroupItem(List<ChatMessage> group) {
+    final bool isUser = group.first.isUser;
+    // 缩略图地址按组内顺序收集，空地址保留占位，保证下标与图片一一对应
+    final List<String> urls = group
+        .map((ChatMessage message) => (message.imageUrl ?? '').trim())
+        .toList(growable: false);
+    const int maxVisible = 9;
+    final int visibleCount = urls.length > maxVisible
+        ? maxVisible
+        : urls.length;
+    final int hiddenCount = urls.length - visibleCount;
+
+    // 三列等宽：取气泡可用宽度（屏幕 72%）扣掉两道间距后三等分
+    final double bubbleWidth = MediaQuery.sizeOf(context).width * 0.72;
+    final double gap = 3.w;
+    final double thumbSize = (bubbleWidth - gap * 2) / 3;
+    final double pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final int cacheWidth = (thumbSize * pixelRatio).round();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: 12.h),
+      child: Row(
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (!isUser) ...<Widget>[_buildAgentAvatar(), SizedBox(width: 8.w)],
+          Flexible(
+            child: Column(
+              crossAxisAlignment: isUser
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: <Widget>[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12.r),
+                  child: Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: <Widget>[
+                      for (int i = 0; i < visibleCount; i++)
+                        _buildGroupThumb(
+                          url: urls[i],
+                          size: thumbSize,
+                          cacheWidth: cacheWidth,
+                          // 最后一张且仍有隐藏图片时叠加「+N」提示
+                          hiddenCount: i == visibleCount - 1 ? hiddenCount : 0,
+                          onTap: () => _previewImageGallery(urls, i),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                // 整组共用一个时间标签，取最后一张的时间代表整组
+                _buildTimeText(group.last),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建合并图片组里的一张缩略图
+  ///
+  /// [hiddenCount] 大于 0 时在该缩略图上叠加半透明蒙层与「+N」，
+  /// 表示同组内还有未直接展示的图片；点击由 [onTap] 统一进入画廊。
+  Widget _buildGroupThumb({
+    required String url,
+    required double size,
+    required int cacheWidth,
+    required int hiddenCount,
+    required VoidCallback onTap,
+  }) {
+    final Widget image = url.isEmpty
+        ? _buildGroupThumbPlaceholder(size)
+        : Image.network(
+            url,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            cacheWidth: cacheWidth < 1 ? 1 : cacheWidth,
+            gaplessPlayback: true,
+            loadingBuilder:
+                (
+                  BuildContext context,
+                  Widget child,
+                  ImageChunkEvent? loadingProgress,
+                ) {
+                  if (loadingProgress == null) {
+                    return child;
+                  }
+                  return SizedBox(
+                    width: size,
+                    height: size,
+                    child: Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
+                },
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stackTrace) =>
+                    _buildGroupThumbPlaceholder(size),
+          );
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        color: const Color(0xFFE5E6EB),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            image,
+            if (hiddenCount > 0)
+              Container(
+                color: const Color(0x99000000),
+                alignment: Alignment.center,
+                child: Text(
+                  '+$hiddenCount',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 合并图片组里的单张占位（空地址或加载失败）
+  Widget _buildGroupThumbPlaceholder(double size) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Icon(
+        Icons.broken_image_outlined,
+        size: 24.r,
+        color: AppTheme.textSecondary,
+      ),
+    );
+  }
+
+  /// 可左右滑动的全屏画廊
+  ///
+  /// 用于预览合并图片组：从 [initialIndex] 开始展示，支持双指缩放、拖拽，
+  /// 顶部显示「第几张/共几张」；点击图片或背景、右上角关闭按钮均可退出。
+  void _previewImageGallery(List<String> urls, int initialIndex) {
+    // 点击图片属于聊天区域内的非输入操作，预览前先收起软键盘
+    _dismissKeyboard();
+    final List<String> validUrls = urls
+        .where((String url) => url.isNotEmpty)
+        .toList(growable: false);
+    if (validUrls.isEmpty) {
+      return;
+    }
+    final int start = initialIndex < 0
+        ? 0
+        : (initialIndex >= validUrls.length
+              ? validUrls.length - 1
+              : initialIndex);
+    final PageController pageController = PageController(initialPage: start);
+    final RxInt currentIndex = start.obs;
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (BuildContext dialogContext) {
+        return Dialog.fullscreen(
+          backgroundColor: Colors.black,
+          child: SafeArea(
+            child: Stack(
+              children: <Widget>[
+                // PageView 负责左右切换；每张图各自用 InteractiveViewer 缩放
+                Positioned.fill(
+                  child: PageView.builder(
+                    controller: pageController,
+                    itemCount: validUrls.length,
+                    onPageChanged: (int index) => currentIndex.value = index,
+                    itemBuilder: (BuildContext context, int index) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.of(dialogContext).pop(),
+                        child: Center(
+                          child: InteractiveViewer(
+                            minScale: 0.8,
+                            maxScale: 4,
+                            child: Image.network(
+                              validUrls[index],
+                              fit: BoxFit.contain,
+                              errorBuilder:
+                                  (
+                                    BuildContext context,
+                                    Object error,
+                                    StackTrace? stackTrace,
+                                  ) {
+                                    return const Icon(
+                                      Icons.broken_image_outlined,
+                                      color: Colors.white70,
+                                      size: 48,
+                                    );
+                                  },
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (validUrls.length > 1)
+                  Positioned(
+                    top: 10.h,
+                    left: 0,
+                    right: 0,
+                    child: Obx(
+                      () => Center(
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 10.w,
+                            vertical: 3.h,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0x99000000),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${currentIndex.value + 1}/${validUrls.length}',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.sp,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  top: 4.h,
+                  right: 8.w,
+                  child: IconButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   /// 全屏预览图片（支持双指缩放与拖拽，点击图片或背景直接关闭，也可点右上角关闭按钮）

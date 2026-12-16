@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -11,7 +14,7 @@ import 'home_controller.dart';
 
 /// 首页（菜品列表）
 ///
-/// 登录后展示：顶部用户信息卡 + 菜品网格。
+/// 登录后展示：顶部用户信息卡 + 菜品瀑布流网格。
 /// 菜品数据由 [HomeController] 提供，首次自动加载、支持下拉刷新；
 /// 加载中 / 失败 / 空列表分别有对应占位，避免空白界面。
 ///
@@ -149,10 +152,7 @@ class HomePage extends StatelessWidget {
           child: Center(
             child: Text(
               '暂无上架菜品，下拉刷新试试',
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: AppTheme.textSecondary,
-              ),
+              style: TextStyle(fontSize: 14.sp, color: AppTheme.textSecondary),
             ),
           ),
         );
@@ -162,24 +162,22 @@ class HomePage extends StatelessWidget {
     });
   }
 
-  /// 构建菜品网格
+  /// 构建菜品瀑布流网格
   ///
-  /// 两列瀑布式卡片，随屏幕宽度自适应（GridView 自动处理列宽）。
+  /// 使用 SliverMasonryGrid 做真正的瀑布流：只固定横向两列（列宽随屏幕自适应），
+  /// 每张卡片的高度完全由自身内容决定，不再用 childAspectRatio 强制统一高度。
+  /// 这样图片可以按原始比例自适应高度后，各列独立堆叠、不会出现整行被最矮卡片
+  /// 拉齐而留下大片空白的问题。
   Widget _buildDishGrid(List<Dish> dishes) {
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 24.h),
-      sliver: SliverGrid(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 12.w,
-          mainAxisSpacing: 12.h,
-          // 卡片高度相对宽度比例，留出图片+文字空间
-          childAspectRatio: 0.78,
-        ),
-        delegate: SliverChildBuilderDelegate(
-          (BuildContext context, int index) => _buildDishCard(dishes[index]),
-          childCount: dishes.length,
-        ),
+      sliver: SliverMasonryGrid.count(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12.w,
+        mainAxisSpacing: 12.h,
+        childCount: dishes.length,
+        itemBuilder: (BuildContext context, int index) =>
+            _buildDishCard(dishes[index]),
       ),
     );
   }
@@ -187,7 +185,8 @@ class HomePage extends StatelessWidget {
   /// 构建单个菜品卡片
   ///
   /// 上部图片（网络加载，失败显示占位图标），下部名称/分类与克重/
-  /// 带单位的价格/库存。
+  /// 带单位的价格/库存。卡片不再使用固定宽高比：Column 取 mainAxisSize.min，
+  /// 高度 = 图片自适应高度 + 文字区高度，交给瀑布流按各自高度错落排布。
   Widget _buildDishCard(Dish dish) {
     // 副标题行：分类与克重合并展示，例如「蔬菜 · 约300g/份」
     final String subtitle = <String>[
@@ -203,10 +202,12 @@ class HomePage extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
+        // 高度由内容撑开，不再被父级 Grid 的固定行高压缩
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // 菜品图片区
-          Expanded(child: _buildDishImage(dish.image)),
+          // 菜品图片区：宽度铺满卡片，高度按原始比例自适应（最高 200）
+          _buildDishImage(dish.image),
           // 文字信息区
           Padding(
             padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 12.h),
@@ -369,51 +370,90 @@ class HomePage extends StatelessWidget {
     }
   }
 
+  /// 菜品图片高度的绝对上限
+  ///
+  /// 图片宽度固定（跟随瀑布流列宽），高度按原始宽高比自适应，但最高不超过 150.h。
+  /// 常见屏上「宽度 × 1.1」约 176.h 会超过 150.h，因此实际由这里的 150.h 主导，
+  /// 把白菜、萝卜这类近方形/竖图统一压到 150.h，明显变矮且更整齐；
+  /// 超大屏/横屏下列宽更大时，同样由 150.h 兜底防止图片过高。
+  double get _dishImageMaxHeight => 150.h;
+
+  /// 图片加载中 / 无图 / 加载失败时的占位高度
+  ///
+  /// 真实高度要等图片加载完成才知道，这里给一个接近常见菜品图（约 4:3 ~ 1:1）
+  /// 的兜底高度，避免加载阶段卡片先塌成 0 高再突然跳变。
+  double get _dishImagePlaceholderHeight => 160.h;
+
   /// 构建菜品图片
   ///
-  /// 有图片地址时用 Image.network 加载，并叠加一层浅色占位背景；
-  /// 地址为 null 或加载失败时显示餐具占位图标，避免破图影响观感。
+  /// 需求：宽度固定、高度自适应但不能过高，因此改用瀑布流承载。
+  /// 实现要点：
+  /// 1. LayoutBuilder 取瀑布流分配给卡片的列宽作为图片固定宽度，保证横向铺满；
+  /// 2. Image.network 不传 height，RenderImage 会按原图宽高比从宽度推算高度；
+  /// 3. 外层 ConstrainedBox 的高度上限取「图片宽度 × 1.1」与「绝对上限 150.h」的较小值：
+  ///    常见屏上 150.h 更小、成为实际上限，把所有图片统一压到 150.h；
+  ///    超小屏/窄列时则由「宽度 × 1.1」兜底，避免图片比宽度高出太多；
+  /// 4. 加载中 / 失败 / 无图时用固定高度占位，等真实尺寸就绪再撑开。
   Widget _buildDishImage(String? imageUrl) {
     final String? url = imageUrl?.trim();
     if (url == null || url.isEmpty) {
       return _buildImagePlaceholder();
     }
-    return Image.network(
-      url,
-      width: double.infinity,
-      fit: BoxFit.cover,
-      // 加载中：与占位一致的浅灰底 + 转圈
-      loadingBuilder: (BuildContext context, Widget child, dynamic progress) {
-        if (progress == null) {
-          return child;
-        }
-        return Container(
-          color: const Color(0xFFF2F3F5),
-          alignment: Alignment.center,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: AppTheme.brandGreen.withValues(alpha: 0.5),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        // 固定宽度 = 卡片列宽；高度不写死，交给图片按原始比例自适应
+        final double fixedWidth = constraints.maxWidth;
+        // 真正生效的上限：宽度 × 1.1 与绝对上限 150.h 取较小值。
+        // 常见屏上 150.h 更小、成为实际上限，近方形/竖图统一压到 150.h。
+        final double effectiveMaxHeight = math.min(
+          fixedWidth * 1.1,
+          _dishImageMaxHeight,
+        );
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: effectiveMaxHeight),
+          child: Image.network(
+            url,
+            width: fixedWidth,
+            fit: BoxFit.cover,
+            // 加载中：固定高度的浅灰底 + 转圈，避免高度从 0 突然跳变
+            loadingBuilder:
+                (BuildContext context, Widget child, dynamic progress) {
+                  if (progress == null) {
+                    return child;
+                  }
+                  return _buildImagePlaceholder(showProgress: true);
+                },
+            // 加载失败：回退到占位图标
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stackTrace) =>
+                    _buildImagePlaceholder(),
           ),
         );
       },
-      // 加载失败：回退到占位图标
-      errorBuilder:
-          (BuildContext context, Object error, StackTrace? stackTrace) =>
-              _buildImagePlaceholder(),
     );
   }
 
   /// 图片占位视图
   ///
-  /// 浅灰底 + 餐具图标，用于无图或图片加载失败的场景。
-  Widget _buildImagePlaceholder() {
-    return Container(
-      color: const Color(0xFFF2F3F5),
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.restaurant_menu_outlined,
-        size: 40.r,
-        color: AppTheme.textSecondary,
+  /// 固定高度 + 浅灰底 + 餐具图标，用于无图、加载中或加载失败的场景；
+  /// [showProgress] 为 true 时改为显示转圈（仅加载中使用）。
+  Widget _buildImagePlaceholder({bool showProgress = false}) {
+    return SizedBox(
+      width: double.infinity,
+      height: _dishImagePlaceholderHeight,
+      child: Container(
+        color: const Color(0xFFF2F3F5),
+        alignment: Alignment.center,
+        child: showProgress
+            ? CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppTheme.brandGreen.withValues(alpha: 0.5),
+              )
+            : Icon(
+                Icons.restaurant_menu_outlined,
+                size: 40.r,
+                color: AppTheme.textSecondary,
+              ),
       ),
     );
   }
@@ -437,10 +477,7 @@ class HomePage extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: AppTheme.textSecondary,
-              ),
+              style: TextStyle(fontSize: 14.sp, color: AppTheme.textSecondary),
             ),
             SizedBox(height: 16.h),
             FilledButton(

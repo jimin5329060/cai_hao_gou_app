@@ -166,4 +166,166 @@ void main() {
       expect(noTime.timeText, '');
     });
   });
+
+  group('同分钟连续图片合并展示', () {
+    /// 构造一条消息，简化分组用例的数据准备
+    ChatMessage buildMessage({
+      required int id,
+      required String senderType,
+      required String msgType,
+      required DateTime time,
+      int? senderId,
+      String? imageUrl,
+    }) {
+      return ChatMessage(
+        id: id,
+        conversationId: 11,
+        senderType: senderType,
+        senderId: senderId,
+        msgType: msgType,
+        imageUrl: imageUrl,
+        createdAt: time,
+      );
+    }
+
+    test('同一发送方同一分钟内的连续图片合并为一组', () {
+      final DateTime t = DateTime(2026, 12, 16, 10, 30, 5);
+      final List<ChatMessage> list = <ChatMessage>[
+        buildMessage(
+          id: 1,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t,
+          imageUrl: 'a.jpg',
+        ),
+        buildMessage(
+          id: 2,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t.add(const Duration(seconds: 12)),
+          imageUrl: 'b.jpg',
+        ),
+        buildMessage(
+          id: 3,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t.add(const Duration(seconds: 40)),
+          imageUrl: 'c.jpg',
+        ),
+      ];
+
+      final List<List<ChatMessage>> groups = groupChatMessagesForDisplay(list);
+      expect(groups.length, 1);
+      expect(groups.single.length, 3);
+      expect(groups.single.map((ChatMessage m) => m.id).toList(), <int>[
+        1,
+        2,
+        3,
+      ]);
+    });
+
+    test('跨分钟、换发送方、夹文字消息都会拆分，其它消息保持独立', () {
+      final DateTime t = DateTime(2026, 12, 16, 10, 30, 0);
+      final List<ChatMessage> list = <ChatMessage>[
+        buildMessage(
+          id: 1,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t,
+          imageUrl: 'a.jpg',
+        ),
+        // 同一分钟接续
+        buildMessage(
+          id: 2,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t.add(const Duration(seconds: 20)),
+          imageUrl: 'b.jpg',
+        ),
+        // 跨分钟拆分
+        buildMessage(
+          id: 3,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t.add(const Duration(minutes: 1)),
+          imageUrl: 'c.jpg',
+        ),
+        // 换发送方拆分
+        buildMessage(
+          id: 4,
+          senderType: 'admin',
+          senderId: 1,
+          msgType: 'image',
+          time: t.add(const Duration(minutes: 1, seconds: 5)),
+          imageUrl: 'd.jpg',
+        ),
+        // 夹文字消息：文字独立，之后图片重新成组
+        buildMessage(
+          id: 5,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'text',
+          time: t.add(const Duration(minutes: 2)),
+        ),
+        buildMessage(
+          id: 6,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t.add(const Duration(minutes: 2, seconds: 3)),
+          imageUrl: 'e.jpg',
+        ),
+      ];
+
+      final List<List<ChatMessage>> groups = groupChatMessagesForDisplay(list);
+      // [1,2] / [3] / [4] / [5] / [6] 共 5 个展示单元
+      expect(groups.length, 5);
+      expect(groups[0].map((ChatMessage m) => m.id).toList(), <int>[1, 2]);
+      expect(groups[1].single.id, 3);
+      expect(groups[2].single.id, 4);
+      expect(groups[3].single.id, 5);
+      expect(groups[4].single.id, 6);
+    });
+
+    test('缺少创建时间的图片不参与合并', () {
+      final DateTime t = DateTime(2026, 12, 16, 10, 30, 0);
+      final List<ChatMessage> list = <ChatMessage>[
+        buildMessage(
+          id: 1,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t,
+          imageUrl: 'a.jpg',
+        ),
+        ChatMessage(
+          id: 2,
+          conversationId: 11,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          imageUrl: 'b.jpg',
+        ),
+        buildMessage(
+          id: 3,
+          senderType: 'user',
+          senderId: 7,
+          msgType: 'image',
+          time: t.add(const Duration(seconds: 10)),
+          imageUrl: 'c.jpg',
+        ),
+      ];
+
+      final List<List<ChatMessage>> groups = groupChatMessagesForDisplay(list);
+      // [1] / [2 无时间] / [3]，无时间的图片打断连续性
+      expect(groups.length, 3);
+      expect(groups.every((List<ChatMessage> g) => g.length == 1), isTrue);
+    });
+  });
 }
