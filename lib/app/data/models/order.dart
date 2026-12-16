@@ -55,6 +55,9 @@ class Order {
     required this.deliveryTime,
     this.remark,
     this.cancelReason,
+    this.shippingReceiver = '',
+    this.shippingPhone = '',
+    this.shippingAddress = '',
     required this.status,
     required this.payStatus,
     this.createdAt,
@@ -79,6 +82,15 @@ class Order {
 
   /// 取消/拒单原因（管理端取消订单时填写，仅 CANCELLED 订单有值）
   final String? cancelReason;
+
+  /// 收货人姓名（下单时的地址快照）
+  final String shippingReceiver;
+
+  /// 收货人手机号（下单时的地址快照）
+  final String shippingPhone;
+
+  /// 完整收货地址文本（下单时的地址快照）
+  final String shippingAddress;
 
   /// 订单状态（PENDING 等 6 态）
   final String status;
@@ -161,6 +173,9 @@ class Order {
       deliveryTime: json['delivery_time'] as String? ?? '',
       remark: json['remark'] as String?,
       cancelReason: json['cancel_reason'] as String?,
+      shippingReceiver: json['shipping_receiver'] as String? ?? '',
+      shippingPhone: json['shipping_phone'] as String? ?? '',
+      shippingAddress: json['shipping_address'] as String? ?? '',
       status: json['status'] as String? ?? 'PENDING',
       payStatus: json['pay_status'] as String? ?? 'UNPAID',
       createdAt: _parseDateTime(json['created_at']),

@@ -51,6 +51,11 @@ class ProfilePage extends StatelessWidget {
                 onTap: () => Get.toNamed(AppRoutes.orders),
               ),
               _buildMenuItem(
+                icon: Icons.location_on_outlined,
+                title: '收货地址',
+                onTap: () => Get.toNamed(AppRoutes.address),
+              ),
+              _buildMenuItem(
                 icon: Icons.badge_outlined,
                 title: '修改昵称',
                 trailing: user?.nickname ?? user?.phone,

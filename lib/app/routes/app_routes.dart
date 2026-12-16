@@ -24,6 +24,12 @@ class AppRoutes {
   /// 我的订单（展示当前登录用户的订单列表与状态）
   static const String orders = '/orders';
 
+  /// 收货地址列表（管理态可增删改默认；结算页以 selectMode 进入可做选择）
+  static const String address = '/address';
+
+  /// 新增 / 编辑收货地址（arguments 传 `{'address': 地址或null}`）
+  static const String addressEdit = '/address/edit';
+
   /// 协议网页（WebView 展示用户协议 / 隐私政策）
   ///
   /// 跳转时通过 arguments 传入 `{'title': 标题, 'url': 网页地址}`。

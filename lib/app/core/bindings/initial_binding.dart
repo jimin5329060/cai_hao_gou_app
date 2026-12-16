@@ -1,9 +1,11 @@
 import 'package:get/get.dart';
 
+import '../../data/services/address_service.dart';
 import '../../data/services/auth_service.dart';
 import '../../data/services/cart_service.dart';
 import '../../data/services/dish_service.dart';
 import '../../data/services/order_service.dart';
+import '../../modules/address/address_controller.dart';
 import '../../modules/auth/auth_controller.dart';
 import '../../modules/cart/cart_controller.dart';
 import '../../modules/home/home_controller.dart';
@@ -37,6 +39,8 @@ class InitialBinding extends Bindings {
     Get.put<DishService>(DishService(Get.find<ApiClient>()), permanent: true);
     Get.put<CartService>(CartService(Get.find<ApiClient>()), permanent: true);
     Get.put<OrderService>(OrderService(Get.find<ApiClient>()), permanent: true);
+    // 收货地址接口服务
+    Get.put<AddressService>(AddressService(Get.find<ApiClient>()), permanent: true);
 
     // 页面/流程控制器
     final AuthController authController = Get.put<AuthController>(
@@ -57,10 +61,16 @@ class InitialBinding extends Bindings {
       OrderController(Get.find<OrderService>()),
       permanent: true,
     );
-    // 登录、注册、冷启动恢复、退出登录都通过 currentUser 变化统一驱动购物车与订单同步
+    // 收货地址控制器：常驻，供「我的-收货地址」与结算页选地址共享；登录态变化时同步
+    final AddressController addressController = Get.put<AddressController>(
+      AddressController(Get.find<AddressService>()),
+      permanent: true,
+    );
+    // 登录、注册、冷启动恢复、退出登录都通过 currentUser 变化统一驱动购物车、订单与地址同步
     ever(authController.currentUser, (dynamic user) {
       cartController.onUserChanged(user);
       orderController.onUserChanged(user);
+      addressController.onUserChanged(user);
     });
     // 「我的」页面控制器：负责昵称修改、头像上传与版本号读取
     Get.put<ProfileController>(

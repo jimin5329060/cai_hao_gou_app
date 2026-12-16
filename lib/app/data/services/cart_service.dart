@@ -67,8 +67,10 @@ class CartService {
   ///
   /// 后端会重新校验菜品与价格，生成订单后在同一事务清空购物车；
   /// App 不需要再单独调用清空接口。
+  /// [addressId] 为选中的收货地址 id（必填），后端校验归属并把收货信息落快照。
   Future<Order> checkout({
     required String deliveryTime,
+    required int addressId,
     String? remark,
   }) async {
     final Map<String, dynamic> data = await _apiClient
@@ -76,6 +78,7 @@ class CartService {
           '/cart/checkout',
           data: <String, dynamic>{
             'delivery_time': deliveryTime,
+            'address_id': addressId,
             if (remark != null) 'remark': remark,
           },
         );

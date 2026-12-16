@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 
+import '../modules/address/address_edit_page.dart';
+import '../modules/address/address_list_page.dart';
 import '../modules/auth/login_page.dart';
 import '../modules/auth/register_page.dart';
 import '../modules/cart/checkout_page.dart';
@@ -43,6 +45,16 @@ class AppPages {
     GetPage<dynamic>(
       name: AppRoutes.orders,
       page: () => const OrderListPage(),
+    ),
+    // 收货地址列表：管理态从「我的」进入；结算页以 arguments 传 selectMode=true 进入选择态
+    GetPage<dynamic>(
+      name: AppRoutes.address,
+      page: () => const AddressListPage(),
+    ),
+    // 新增 / 编辑收货地址
+    GetPage<dynamic>(
+      name: AppRoutes.addressEdit,
+      page: () => const AddressEditPage(),
     ),
     GetPage<dynamic>(
       name: AppRoutes.agreement,

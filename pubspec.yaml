@@ -87,3 +87,7 @@ flutter:
     # 供 DevEco Studio 直接运行鸿蒙工程等无法传 dart-define 的场景在
     # debug 模式下读取；目录内 README.md 为提交到仓库的说明文件
     - assets/config/
+    # 品牌 App 图标（启动页、登录页、加载动效使用）：按环境选择基础版 / DEV / UAT 图标
+    - assets/icon_src/app_icon_base.png
+    - assets/icon_src/app_icon_dev.png
+    - assets/icon_src/app_icon_uat.png

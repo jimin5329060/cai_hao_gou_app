@@ -191,8 +191,10 @@ class CartController extends GetxController {
   ///
   /// 后端在同一事务里生成订单并清空购物车；这里成功后直接把本地副本置空。
   /// 返回 null 表示成功，可通过 [lastOrder] 读取订单号与金额。
+  /// [addressId] 为选中的收货地址 id（必填，由结算页校验后传入）。
   Future<String?> checkout({
     required String deliveryTime,
+    required int addressId,
     String? remark,
   }) async {
     if (isMutating.value) {
@@ -202,6 +204,7 @@ class CartController extends GetxController {
     try {
       final Order order = await _service.checkout(
         deliveryTime: deliveryTime,
+        addressId: addressId,
         remark: remark,
       );
       lastOrder.value = order;
