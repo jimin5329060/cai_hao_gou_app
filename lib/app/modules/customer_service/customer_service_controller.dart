@@ -353,56 +353,93 @@ class CustomerServiceController extends GetxController {
     }
   }
 
-  /// 发送图片消息
+  /// 发送图片消息（相册支持多选并统一上传）
   ///
-  /// 流程：选择图片（压缩到最长边 1600、质量 80）→ 上传对象存储 → 发送图片消息。
-  /// 返回 null 表示成功或用户取消选择；返回字符串表示失败原因。
+  /// 拍照仍为单张；从相册进入时用 pickMultiImage 一次选多张。
+  /// 全流程：选择（压缩到最长边 1600、质量 80）→ 统一逐张上传到对象存储并逐张发送
+  /// 图片消息 → 全部结束后只触发一次滚动与首次建会话刷新，底部只显示一个上传中转圈。
+  /// 多张图片会在聊天页按「同分钟连续图片」自动合并为一个气泡展示。
+  /// 返回 null 表示成功或用户取消；返回字符串表示失败原因（部分失败会说明成功/失败张数）。
   Future<String?> pickAndSendImage({required ImageSource source}) async {
     if (isUploading.value || isSending.value) {
       return null;
     }
-    XFile? file;
+    List<XFile> files = <XFile>[];
     try {
-      file = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 80,
-      );
+      if (source == ImageSource.gallery) {
+        // 相册：一次选择多张，压缩参数与单张保持一致，避免多选原图占用过多内存
+        files = await ImagePicker().pickMultiImage(
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 80,
+        );
+      } else {
+        // 拍照：仍只拍一张
+        final XFile? file = await ImagePicker().pickImage(
+          source: source,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 80,
+        );
+        if (file != null) {
+          files = <XFile>[file];
+        }
+      }
     } catch (_) {
       return source == ImageSource.camera ? '无法打开相机，请检查相机权限' : '无法打开相册，请检查相册权限';
     }
-    if (file == null) {
+    if (files.isEmpty) {
       return null;
     }
+
     isUploading.value = true;
     final bool wasNewConversation = conversation.value == null;
+    int successCount = 0;
+    String? firstError;
     try {
-      final List<int> bytes = await file.readAsBytes();
-      // 文件名缺少扩展名时补 .jpg，确保 Dio 推断为 image/jpeg
-      String filename = file.name;
-      if (!filename.contains('.')) {
-        filename = '$filename.jpg';
+      for (final XFile file in files) {
+        try {
+          final List<int> bytes = await file.readAsBytes();
+          // 文件名缺少扩展名时补 .jpg，确保 Dio 推断为 image/jpeg
+          String filename = file.name;
+          if (!filename.contains('.')) {
+            filename = '$filename.jpg';
+          }
+          final String url = await _service.uploadImage(
+            bytes: bytes,
+            filename: filename,
+          );
+          final ChatMessage msg = await _service.sendMessage(
+            msgType: 'image',
+            imageUrl: url,
+            clientMsgId: _createClientMsgId(),
+          );
+          _upsertMessage(msg);
+          successCount++;
+        } on ApiException catch (error) {
+          // 单张失败不中断其余图片，记录首个错误用于最后提示
+          firstError ??= error.message;
+        } catch (_) {
+          firstError ??= '图片发送失败，请稍后重试';
+        }
       }
-      final String url = await _service.uploadImage(
-        bytes: bytes,
-        filename: filename,
-      );
-      final ChatMessage msg = await _service.sendMessage(
-        msgType: 'image',
-        imageUrl: url,
-        clientMsgId: _createClientMsgId(),
-      );
-      _upsertMessage(msg);
-      scrollSignal.value++;
-      if (wasNewConversation) {
-        await _afterFirstMessage();
+
+      // 统一在全部上传/发送结束后滚动一次；首条消息触发的建会话刷新也只做一次
+      if (successCount > 0) {
+        scrollSignal.value++;
+        if (wasNewConversation) {
+          await _afterFirstMessage();
+        }
+      }
+      if (successCount == 0) {
+        return firstError ?? '图片发送失败，请稍后重试';
+      }
+      final int failedCount = files.length - successCount;
+      if (failedCount > 0) {
+        return '已发送 $successCount 张，$failedCount 张失败'
+            '${firstError == null ? '' : '：$firstError'}';
       }
       return null;
-    } on ApiException catch (error) {
-      return error.message;
-    } catch (_) {
-      return '图片发送失败，请稍后重试';
     } finally {
       isUploading.value = false;
     }

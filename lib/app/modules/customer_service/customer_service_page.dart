@@ -1375,7 +1375,7 @@ class _CustomerServicePageState extends State<CustomerServicePage> {
                   size: 24.r,
                   color: AppTheme.brandGreen,
                 ),
-                title: const Text('从相册选择'),
+                title: const Text('从相册选择（可多选）'),
                 onTap: () {
                   Get.back<void>();
                   _sendImage(ImageSource.gallery);
