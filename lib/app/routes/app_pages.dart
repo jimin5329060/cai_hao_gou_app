@@ -34,7 +34,7 @@ class AppPages {
     ),
     GetPage<dynamic>(
       name: AppRoutes.home,
-      // 登录后的主框架：内含「首页」「购物车」「我的」三个底部导航 Tab
+      // 登录后的主框架：内含「首页」「购物车」「在线客服」「我的」四个底部导航 Tab
       page: () => const MainPage(),
     ),
     GetPage<dynamic>(
@@ -42,10 +42,7 @@ class AppPages {
       page: () => const CheckoutPage(),
     ),
     // 我的订单：结算成功后会跳转到这里，也可从「我的」页面进入
-    GetPage<dynamic>(
-      name: AppRoutes.orders,
-      page: () => const OrderListPage(),
-    ),
+    GetPage<dynamic>(name: AppRoutes.orders, page: () => const OrderListPage()),
     // 收货地址列表：管理态从「我的」进入；结算页以 arguments 传 selectMode=true 进入选择态
     GetPage<dynamic>(
       name: AppRoutes.address,

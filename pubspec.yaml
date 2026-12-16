@@ -21,6 +21,10 @@ dependencies:
   # HTTP 网络请求库（负责与 FastAPI 后端通信）
   dio: ^5.7.0
 
+  # 纯 Dart WebSocket 客户端：客服即时通信长连接使用，
+  # 底层在移动端走 dart:io WebSocket，不依赖原生插件，鸿蒙/Android/iOS 通用
+  web_socket_channel: ^3.0.1
+
   # 轻量本地键值存储（保存登录 token，后续也用于缓存用户信息）
   shared_preferences: ^2.3.2
 

@@ -15,7 +15,7 @@ class AppRoutes {
   /// 注册页
   static const String register = '/register';
 
-  /// 首页（主框架：底部导航切换 首页 / 购物车 / 我的）
+  /// 首页（主框架：底部导航切换 首页 / 购物车 / 在线客服 / 我的）
   static const String home = '/home';
 
   /// 结算页（从购物车进入，选择送达时间并填写备注后提交订单）

@@ -27,8 +27,7 @@ class OrderLine {
   final int quantity;
 
   /// 该明细行小计展示文本（下单时单价快照 × 数量）
-  String get lineTotalText =>
-      '¥${(unitPrice * quantity).toStringAsFixed(2)}';
+  String get lineTotalText => '¥${(unitPrice * quantity).toStringAsFixed(2)}';
 
   /// 从 JSON 构造订单明细
   factory OrderLine.fromJson(Map<String, dynamic> json) {
@@ -53,6 +52,7 @@ class Order {
     required this.userId,
     required this.totalAmount,
     required this.deliveryTime,
+    this.orderNo = '',
     this.remark,
     this.cancelReason,
     this.shippingReceiver = '',
@@ -67,6 +67,14 @@ class Order {
 
   /// 订单 id
   final int id;
+
+  /// 订单号（北京时间当天日期 + 当日序号，如 202612160001）
+  ///
+  /// 历史订单或后端尚未回填时为空串，展示时用自增 id 兜底。
+  final String orderNo;
+
+  /// 界面展示用的订单号：优先订单号，为空时回退到自增 id
+  String get displayNo => orderNo.isNotEmpty ? orderNo : '$id';
 
   /// 下单用户 id
   final int userId;
@@ -168,6 +176,7 @@ class Order {
     }
     return Order(
       id: (json['id'] as num?)?.toInt() ?? 0,
+      orderNo: json['order_no'] as String? ?? '',
       userId: (json['user_id'] as num?)?.toInt() ?? 0,
       totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0,
       deliveryTime: json['delivery_time'] as String? ?? '',

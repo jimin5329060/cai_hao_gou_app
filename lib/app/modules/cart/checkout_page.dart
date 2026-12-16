@@ -91,15 +91,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 8.h),
-          child: Obx(() => FilledButton(
-                onPressed: cart.isMutating.value
-                    ? null
-                    : () => _submit(cart),
-                style: FilledButton.styleFrom(
-                  minimumSize: Size(double.infinity, 48.h),
-                ),
-                child: const Text('提交订单'),
-              )),
+          child: Obx(
+            () => FilledButton(
+              onPressed: cart.isMutating.value ? null : () => _submit(cart),
+              style: FilledButton.styleFrom(
+                minimumSize: Size(double.infinity, 48.h),
+              ),
+              child: const Text('提交订单'),
+            ),
+          ),
         ),
       ),
     );
@@ -141,7 +141,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(12.r),
             border: Border.all(
-              color: selected == null ? const Color(0xFFE5484D) : Colors.transparent,
+              color: selected == null
+                  ? const Color(0xFFE5484D)
+                  : Colors.transparent,
               width: 1,
             ),
           ),
@@ -242,7 +244,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 value: slot.value,
                 child: Text(
                   slot.label,
-                  style: TextStyle(fontSize: 14.sp, color: AppTheme.textPrimary),
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: AppTheme.textPrimary,
+                  ),
                 ),
               ),
             )
@@ -356,23 +361,25 @@ class _CheckoutPageState extends State<CheckoutPage> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(12.r),
       ),
-      child: Obx(() => Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Text(
-                '合计（${cart.totalQuantity.value} 件）',
-                style: TextStyle(fontSize: 14.sp, color: AppTheme.textPrimary),
+      child: Obx(
+        () => Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Text(
+              '合计（${cart.totalQuantity.value} 件）',
+              style: TextStyle(fontSize: 14.sp, color: AppTheme.textPrimary),
+            ),
+            Text(
+              cart.totalAmountText,
+              style: TextStyle(
+                fontSize: 20.sp,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.brandGreen,
               ),
-              Text(
-                cart.totalAmountText,
-                style: TextStyle(
-                  fontSize: 20.sp,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.brandGreen,
-                ),
-              ),
-            ],
-          )),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -398,12 +405,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
       return;
     }
 
-    final int orderId = cart.lastOrder.value?.id ?? 0;
+    final String orderNo = cart.lastOrder.value?.displayNo ?? '';
     final String amount = cart.lastOrder.value?.totalAmountText ?? '';
     Get.dialog<void>(
       AlertDialog(
         title: const Text('下单成功'),
-        content: Text('订单号 #$orderId\n合计 $amount'),
+        content: Text('订单号 #$orderNo\n合计 $amount'),
         actions: <Widget>[
           FilledButton(
             onPressed: () {

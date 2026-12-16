@@ -1,0 +1,1551 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:get/get.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../core/network/api_exception.dart';
+import '../../core/network/customer_service_socket.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/brand_loading_indicator.dart';
+import '../../data/models/customer_service.dart';
+import '../../data/models/order.dart';
+import 'customer_service_controller.dart';
+
+/// 「在线客服」页面
+///
+/// 聊天交互：
+/// - 顶部细条展示 WebSocket 实时连接状态；
+/// - 中间倒序展示文本 / 图片 / 订单卡片 / 系统消息气泡，进入时直接停在最新消息，
+///   顶部支持加载更早历史，拖动列表自动收起键盘；
+/// - 点击聊天区域空白处收起软键盘；
+/// - 底部输入框发送文本，快捷按钮发送图片（拍照 / 相册）与订单卡片；
+/// - 进入页面自动加载长期会话与最新消息并标记已读，收到新消息自动滚动到底部。
+class CustomerServicePage extends StatefulWidget {
+  /// 构造在线客服页面
+  const CustomerServicePage({super.key});
+
+  /// 创建页面状态
+  @override
+  State<CustomerServicePage> createState() => _CustomerServicePageState();
+}
+
+/// 在线客服页面状态
+///
+/// 负责输入框、滚动控制器、滚动到底部信号监听与图片预览等 UI 生命周期；
+/// 业务状态统一由 [CustomerServiceController] 管理。
+class _CustomerServicePageState extends State<CustomerServicePage> {
+  /// 客服页面控制器（由路由 Binding 延迟注入）
+  late final CustomerServiceController _controller =
+      Get.find<CustomerServiceController>();
+
+  /// 消息列表滚动控制器
+  final ScrollController _scrollController = ScrollController();
+
+  /// 文本输入控制器
+  final TextEditingController _textController = TextEditingController();
+
+  /// 文本输入框焦点控制
+  final FocusNode _focusNode = FocusNode();
+
+  /// 底部滚动信号监听句柄
+  late final Worker _scrollWorker;
+
+  /// 顶部「加载更早消息」列表项的稳定 key
+  static const Key _historyHeaderKey = ValueKey<String>(
+    'customer-service-history-header',
+  );
+
+  /// 消息列表项 key 前缀：完整 key 为前缀 + 消息 id
+  static const String _messageKeyPrefix = 'customer-service-message-';
+
+  /// 列表是否使用倒序布局
+  ///
+  /// 当所有消息单元总高度超过消息窗口时才为 true；否则顶部对齐。
+  /// 初始按已有消息数量做一次猜测，拿到真实布局尺寸后由 maxScrollExtent 校正。
+  bool _shouldReverseList = false;
+
+  /// 是否已经拿到过列表的真实布局尺寸（拿到后完全以实际高度为准）
+  bool _hasMeasuredListHeight = false;
+
+  /// 初始化：监听滚动到底部信号
+  @override
+  void initState() {
+    super.initState();
+    // 页面创建时若数据已加载完成，先用消息数量做初始布局猜测，避免大量消息先显示顶部再切换
+    _shouldReverseList =
+        _controller.hasMore.value || _controller.messages.length > 3;
+    _scrollWorker = ever<int>(
+      _controller.scrollSignal,
+      (_) => _scrollToBottom(),
+    );
+  }
+
+  /// 释放监听、输入控制器与滚动控制器
+  @override
+  void dispose() {
+    _scrollWorker.dispose();
+    _textController.dispose();
+    _focusNode.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  /// 收起软键盘
+  ///
+  /// 仅在输入框当前持有焦点时取消焦点，避免影响其它可能存在的焦点状态。
+  void _dismissKeyboard() {
+    if (_focusNode.hasFocus) {
+      _focusNode.unfocus();
+    }
+  }
+
+  /// 是否使用顶部对齐的消息列表
+  ///
+  /// 由 [_shouldReverseList] 取反：列表内容能放进消息窗口时顶部对齐，
+  /// 内容超出窗口时才倒序并默认停在最新消息底部。
+  bool get _topAlignList => !_shouldReverseList;
+
+  /// 根据列表真实滚动尺寸校正倒序/顶部对齐布局
+  ///
+  /// ScrollMetrics.maxScrollExtent 大于 0 表示所有消息单元总高度已经超过消息窗口，
+  /// 需要倒序并初始停在最新消息；等于 0 表示能完整放下，使用顶部对齐。
+  /// 首次拿到真实尺寸后就不再依赖消息条数猜测，完全按高度判断。
+  void _refreshListLayoutFromMetrics(ScrollMetrics metrics) {
+    _hasMeasuredListHeight = true;
+    final bool overflow = metrics.maxScrollExtent > 0.5;
+    if (_shouldReverseList == overflow) {
+      return;
+    }
+    // 在布局回调中只标记，下一帧再 setState，避免在 build/layout 期间改动组件树
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _shouldReverseList == overflow) {
+        return;
+      }
+      setState(() {
+        _shouldReverseList = overflow;
+      });
+    });
+  }
+
+  /// 新消息到达后滚动回最新消息
+  ///
+  /// 倒序列表最新消息位于最小滚动偏移处；顶部对齐列表最新消息位于最大滚动偏移处。
+  /// 当前已经位于最新消息时不执行任何动画，避免新消息插入或首次加载时列表抖动；
+  /// 只有用户正在查看更早历史消息时才平滑滚回底部。
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) {
+        return;
+      }
+      final ScrollPosition position = _scrollController.position;
+      final bool topAligned = _topAlignList;
+      final double target = topAligned
+          ? position.maxScrollExtent
+          : position.minScrollExtent;
+      final bool alreadyAtLatest = topAligned
+          ? position.pixels >= target - 1
+          : position.pixels <= target + 1;
+      if (alreadyAtLatest) {
+        return;
+      }
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  /// 构建页面骨架
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('在线客服')),
+      // 点击聊天区域任意非输入控件位置时收起软键盘；子级按钮/输入框手势优先响应
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _dismissKeyboard,
+        child: Column(
+          children: <Widget>[
+            _buildConnectionBar(),
+            _buildClosedBanner(),
+            Expanded(child: _buildMessages()),
+            _buildComposer(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建 WebSocket 连接状态细条
+  ///
+  /// 已连接显示绿色「消息实时同步」；连接中 / 断线重连显示对应提示，
+  /// 让用户知道当前消息是否为实时刷新状态。
+  Widget _buildConnectionBar() {
+    return Obx(() {
+      final CsSocketState state = _controller.socketState.value;
+      final Color background;
+      final Color foreground;
+      final String label;
+      final Widget leading;
+      switch (state) {
+        case CsSocketState.connected:
+          background = const Color(0xFFE8F8F1);
+          foreground = const Color(0xFF008F5F);
+          label = '客服在线，消息实时同步';
+          leading = Container(
+            width: 6.r,
+            height: 6.r,
+            decoration: BoxDecoration(
+              color: foreground,
+              shape: BoxShape.circle,
+            ),
+          );
+        case CsSocketState.connecting:
+          background = const Color(0xFFFFF7E8);
+          foreground = const Color(0xFFD48806);
+          label = '正在连接客服…';
+          leading = SizedBox(
+            width: 10.r,
+            height: 10.r,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.5,
+              color: foreground,
+            ),
+          );
+        case CsSocketState.disconnected:
+          background = const Color(0xFFF2F3F5);
+          foreground = AppTheme.textSecondary;
+          label = '连接已断开，正在自动重连…';
+          leading = Icon(
+            Icons.cloud_off_outlined,
+            size: 12.r,
+            color: foreground,
+          );
+      }
+      return Container(
+        width: double.infinity,
+        color: background,
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            leading,
+            SizedBox(width: 6.w),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.sp, color: foreground),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  /// 构建会话已关闭提示条
+  ///
+  /// 会话被管理端关闭后用户仍可继续发消息，发送或客服回复会自动重新打开；
+  /// 这里给出说明，避免用户误以为无法继续咨询。
+  Widget _buildClosedBanner() {
+    return Obx(() {
+      if (_controller.conversation.value?.isClosed != true) {
+        return const SizedBox.shrink();
+      }
+      return Container(
+        width: double.infinity,
+        color: const Color(0xFFFFF7E8),
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+        child: Text(
+          '会话已关闭，发送新消息会自动重新开启',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11.sp, color: const Color(0xFFD48806)),
+        ),
+      );
+    });
+  }
+
+  /// 构建消息区域（首次加载 / 加载失败 / 空会话 / 消息列表）
+  Widget _buildMessages() {
+    return Obx(() {
+      // 首次加载且暂无消息：展示品牌动效加载态
+      if (_controller.isLoading.value && _controller.messages.isEmpty) {
+        return const Center(
+          child: BrandLoadingIndicator(text: '正在加载客服消息…', logoSize: 42),
+        );
+      }
+      // 首次加载失败且无消息：展示错误与重试按钮
+      if (_controller.errorMessage.value.isNotEmpty &&
+          _controller.messages.isEmpty) {
+        return _buildErrorState();
+      }
+      // 尚未发起过会话或暂无消息：展示引导文案
+      if (_controller.messages.isEmpty) {
+        return _buildEmptyState();
+      }
+      return _buildMessageList();
+    });
+  }
+
+  /// 构建首次加载失败占位
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 48.r,
+              color: AppTheme.textSecondary,
+            ),
+            SizedBox(height: 12.h),
+            Text(
+              _controller.errorMessage.value,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14.sp, color: AppTheme.textSecondary),
+            ),
+            SizedBox(height: 16.h),
+            FilledButton(
+              onPressed: _controller.loadInitial,
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建空会话占位
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: 64.r,
+              height: 64.r,
+              decoration: BoxDecoration(
+                color: AppTheme.brandGreen.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.support_agent_rounded,
+                size: 34.r,
+                color: AppTheme.brandGreen,
+              ),
+            ),
+            SizedBox(height: 14.h),
+            Text(
+              '您好，这里是菜好购在线客服',
+              style: TextStyle(
+                fontSize: 16.sp,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            SizedBox(height: 8.h),
+            Text(
+              '发送消息即可开始咨询，客服会尽快回复',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13.sp, color: AppTheme.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 列表布局按实际内容高度决定：
+  /// - 所有消息单元总高度能放进消息窗口：正序顶部对齐，空白留在下方；
+  /// - 总高度超过消息窗口：reverse + 倒序索引，进入页面直接停在最新消息底部，
+  ///   不会出现先顶部再动画弹到底部的过程。
+  /// 首次拿到列表真实尺寸前用消息数量做初始猜测，避免大量消息先显示顶部再切换；
+  /// 之后完全以 ScrollMetrics.maxScrollExtent 判断（大于 0 即内容超出窗口）。
+  /// 拖动列表时通过 keyboardDismissBehavior 自动收起软键盘。
+  ///
+  /// 每个列表项使用稳定的消息 id 作为 key，并通过 findChildIndexCallback
+  /// 在消息插入 / 删除导致索引变化时把旧 Element 迁移到新索引，
+  /// 避免原图片消息被错配到新 URL 后重新加载而再次转圈。
+  Widget _buildMessageList() {
+    final List<ChatMessage> messages = _controller.messages;
+    final bool hasMore = _controller.hasMore.value;
+    // 尚未拿到真实高度时，消息较多或存在历史入口先按倒序渲染，避免首屏从顶部跳到底部
+    if (!_hasMeasuredListHeight && (messages.length > 3 || hasMore)) {
+      _shouldReverseList = true;
+    }
+    final bool topAligned = _topAlignList;
+    return NotificationListener<ScrollMetricsNotification>(
+      // 列表布局完成后用真实滚动尺寸校正布局模式
+      onNotification: (ScrollMetricsNotification notification) {
+        _refreshListLayoutFromMetrics(notification.metrics);
+        return false;
+      },
+      child: ListView.builder(
+        // 顶部对齐与倒序布局切换时强制重建列表，避免沿用旧滚动方向
+        key: ValueKey<bool>(topAligned),
+        controller: _scrollController,
+        reverse: !topAligned,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 12.h),
+        itemCount: messages.length + (hasMore ? 1 : 0),
+        // 根据稳定 key 反查该列表项在当前列表中的最新 builder 索引；
+        // 返回 null 表示该 key 对应项已不存在，Flutter 会回收旧 Element
+        findChildIndexCallback: (Key key) {
+          if (key == _historyHeaderKey) {
+            if (!hasMore) {
+              return null;
+            }
+            // 顶部对齐时历史入口在最前；倒序时最后一项显示在最上方
+            return topAligned ? 0 : messages.length;
+          }
+          if (key is ValueKey<String> &&
+              key.value.startsWith(_messageKeyPrefix)) {
+            final int messageId =
+                int.tryParse(key.value.substring(_messageKeyPrefix.length)) ??
+                -1;
+            final int position = messages.indexWhere(
+              (ChatMessage message) => message.id == messageId,
+            );
+            if (position < 0) {
+              return null;
+            }
+            // 顶部对齐时第 0 项可能是历史入口；倒序时越靠后的消息索引越小
+            return topAligned
+                ? position + (hasMore ? 1 : 0)
+                : messages.length - 1 - position;
+          }
+          return null;
+        },
+        itemBuilder: (BuildContext context, int index) {
+          // 历史消息加载入口：顶部对齐时排在最前，倒序时排在最后（显示在最上方）
+          if (hasMore && index == (topAligned ? 0 : messages.length)) {
+            return KeyedSubtree(
+              key: _historyHeaderKey,
+              child: _buildHistoryHeader(),
+            );
+          }
+          // 顶部对齐按数据正序（需跳过可能存在的历史入口）；倒序 index=0 为最新消息
+          final ChatMessage message =
+              messages[topAligned
+                  ? index - (hasMore ? 1 : 0)
+                  : messages.length - 1 - index];
+          // 以消息 id 作为稳定 key，保证新增消息时已有消息的气泡元素被复用
+          return KeyedSubtree(
+            key: ValueKey<String>('$_messageKeyPrefix${message.id}'),
+            child: _buildMessageItem(message),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 构建列表顶部的历史消息加载入口
+  Widget _buildHistoryHeader() {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 10.h),
+      child: Center(
+        child: _controller.isLoadingMore.value
+            ? SizedBox(
+                width: 18.r,
+                height: 18.r,
+                child: const CircularProgressIndicator(strokeWidth: 2),
+              )
+            : TextButton(
+                onPressed: _loadOlderMessages,
+                child: const Text('加载更早消息'),
+              ),
+      ),
+    );
+  }
+
+  /// 加载更早历史消息并收起软键盘
+  ///
+  /// 列表为倒序布局，旧消息插入数据头部后会追加显示在当前内容上方，
+  /// 原有消息相对底部的位置不变，因此无需手动修改滚动偏移即可保持阅读位置。
+  Future<void> _loadOlderMessages() async {
+    _dismissKeyboard();
+    if (_controller.isLoadingMore.value || !_controller.hasMore.value) {
+      return;
+    }
+    await _controller.loadOlderMessages();
+  }
+
+  /// 构建单条消息（系统消息居中，用户消息在右，客服消息在左）
+  Widget _buildMessageItem(ChatMessage message) {
+    if (message.isSystem) {
+      return _buildSystemMessage(message);
+    }
+    final bool isUser = message.isUser;
+    final BorderRadius bubbleRadius = BorderRadius.only(
+      topLeft: Radius.circular(12.r),
+      topRight: Radius.circular(12.r),
+      bottomLeft: Radius.circular(isUser ? 12.r : 4.r),
+      bottomRight: Radius.circular(isUser ? 4.r : 12.r),
+    );
+    // 图片气泡用紧贴图片的裁剪圆角，其它气泡用普通圆角容器
+    if (message.msgType == 'image') {
+      final String url = message.imageUrl ?? '';
+      return Padding(
+        padding: EdgeInsets.only(bottom: 12.h),
+        child: Row(
+          mainAxisAlignment: isUser
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (!isUser) ...<Widget>[_buildAgentAvatar(), SizedBox(width: 8.w)],
+            Flexible(
+              child: Column(
+                crossAxisAlignment: isUser
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                children: <Widget>[
+                  _buildImageBubble(url),
+                  SizedBox(height: 4.h),
+                  _buildTimeText(message),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(bottom: 12.h),
+      child: Row(
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (!isUser) ...<Widget>[_buildAgentAvatar(), SizedBox(width: 8.w)],
+          Flexible(
+            child: Column(
+              crossAxisAlignment: isUser
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: <Widget>[
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.72,
+                  ),
+                  child: Container(
+                    padding: message.msgType == 'order'
+                        ? EdgeInsets.all(5.w)
+                        : EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
+                    decoration: BoxDecoration(
+                      color: isUser ? AppTheme.brandGreen : Colors.white,
+                      borderRadius: bubbleRadius,
+                    ),
+                    child: message.msgType == 'order'
+                        ? _buildOrderMessage(message)
+                        : Text(
+                            message.content ?? '',
+                            style: TextStyle(
+                              fontSize: 14.5.sp,
+                              height: 1.45,
+                              color: isUser
+                                  ? Colors.white
+                                  : AppTheme.textPrimary,
+                            ),
+                          ),
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                _buildTimeText(message),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建系统消息（居中灰色小胶囊）
+  Widget _buildSystemMessage(ChatMessage message) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 12.h),
+      child: Center(
+        child: Container(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.82,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+          decoration: BoxDecoration(
+            color: const Color(0xFFECEEF2),
+            borderRadius: BorderRadius.circular(10.r),
+          ),
+          child: Text(
+            message.content ?? '',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.sp,
+              height: 1.4,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建客服头像
+  Widget _buildAgentAvatar() {
+    return Container(
+      width: 34.r,
+      height: 34.r,
+      decoration: BoxDecoration(
+        color: AppTheme.brandGreen.withValues(alpha: 0.12),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.support_agent_rounded,
+        size: 20.r,
+        color: AppTheme.brandGreen,
+      ),
+    );
+  }
+
+  /// 构建消息时间文案
+  Widget _buildTimeText(ChatMessage message) {
+    return Text(
+      message.timeText,
+      style: TextStyle(fontSize: 10.5.sp, color: AppTheme.textSecondary),
+    );
+  }
+
+  /// 构建图片消息气泡，点击可全屏预览并缩放
+  ///
+  /// 图片气泡宽度缩小到 150.w、最大高度 200.h；
+  /// 使用带 KeepAlive 的独立图片组件，避免列表滚动时销毁重载。
+  Widget _buildImageBubble(String url) {
+    return _ChatImageBubble(url: url, onTap: () => _previewImage(url));
+  }
+
+  /// 全屏预览图片（支持双指缩放与拖拽，点击图片或背景直接关闭，也可点右上角关闭按钮）
+  void _previewImage(String url) {
+    // 点击图片属于聊天区域内的非输入操作，预览前先收起软键盘
+    _dismissKeyboard();
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (BuildContext dialogContext) {
+        return Dialog.fullscreen(
+          backgroundColor: Colors.black,
+          child: SafeArea(
+            child: Stack(
+              children: <Widget>[
+                // 全屏点击层：单击图片或空白处关闭；拖动/缩放时缩放手势优先，不影响预览操作
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(dialogContext).pop(),
+                    child: Center(
+                      child: InteractiveViewer(
+                        minScale: 0.8,
+                        maxScale: 4,
+                        child: Image.network(
+                          url,
+                          fit: BoxFit.contain,
+                          errorBuilder:
+                              (
+                                BuildContext context,
+                                Object error,
+                                StackTrace? stackTrace,
+                              ) {
+                                return const Icon(
+                                  Icons.broken_image_outlined,
+                                  color: Colors.white70,
+                                  size: 48,
+                                );
+                              },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 4.h,
+                  right: 8.w,
+                  child: IconButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 构建订单卡片消息内容（消息里已附带订单详情时展示卡片，否则降级为文字）
+  Widget _buildOrderMessage(ChatMessage message) {
+    final Order? order = message.order;
+    if (order == null) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 4.h),
+        child: Text(
+          '订单卡片 #${message.orderId ?? ''}（订单详情暂不可用）',
+          style: TextStyle(
+            fontSize: 13.5.sp,
+            height: 1.4,
+            color: message.isUser ? Colors.white : AppTheme.textPrimary,
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: 228.w,
+      padding: EdgeInsets.all(10.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10.r),
+        border: Border.all(color: const Color(0xFFE5E6EB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // 订单号单独占满第一行展示，不再让右侧状态标签挤压其宽度：
+          // 订单号形如 YYYYMMDDNNNN，流水号超过 9999 后还会进位成 5 位，
+          // 必须完整可见，因此这里不设置 maxLines / overflow，
+          // 让订单号按卡片可用宽度完整展示（必要时换行），避免被省略号截断。
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.receipt_long_outlined,
+                size: 16.r,
+                color: AppTheme.brandGreen,
+              ),
+              SizedBox(width: 4.w),
+              Expanded(
+                child: Text(
+                  '订单 #${order.displayNo}',
+                  style: TextStyle(
+                    fontSize: 13.5.sp,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 5.h),
+          // 状态标签移到独立一行，既保留状态信息，又完全不占用订单号的横向空间
+          _buildOrderStatusTag(order),
+          if (order.hasCancelReason) ...<Widget>[
+            SizedBox(height: 6.h),
+            Text(
+              '拒单原因：${order.cancelReasonText}',
+              style: TextStyle(
+                fontSize: 11.5.sp,
+                height: 1.4,
+                color: const Color(0xFFF53F3F),
+              ),
+            ),
+          ],
+          SizedBox(height: 8.h),
+          if (order.items.isEmpty)
+            Text(
+              '暂无菜品明细',
+              style: TextStyle(fontSize: 12.sp, color: AppTheme.textSecondary),
+            )
+          else
+            for (final OrderLine line in order.items.take(3))
+              Padding(
+                padding: EdgeInsets.only(bottom: 3.h),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        '${line.dishName} ×${line.quantity}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 6.w),
+                    Text(
+                      line.lineTotalText,
+                      style: TextStyle(
+                        fontSize: 11.5.sp,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          if (order.items.length > 3)
+            Text(
+              '等共 ${order.items.length} 种商品',
+              style: TextStyle(fontSize: 11.sp, color: AppTheme.textSecondary),
+            ),
+          SizedBox(height: 6.h),
+          Divider(height: 1, thickness: 1, color: const Color(0xFFF2F3F5)),
+          SizedBox(height: 7.h),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  order.deliveryTime.isEmpty
+                      ? order.createdAtText
+                      : order.deliveryTime,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.sp,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+              SizedBox(width: 6.w),
+              Text(
+                order.totalAmountText,
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.brandGreen,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建订单状态小标签
+  Widget _buildOrderStatusTag(Order order) {
+    final Color color = _orderStatusColor(order.status);
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        order.statusLabel,
+        style: TextStyle(
+          fontSize: 10.5.sp,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  /// 构建底部输入区（快捷操作 + 输入框 + 发送按钮）
+  Widget _buildComposer() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Color(0xFFF2F3F5))),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Obx(() {
+          final bool isSending = _controller.isSending.value;
+          final bool isUploading = _controller.isUploading.value;
+          final bool busy = isSending || isUploading;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(12.w, 8.h, 12.w, 8.h),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    _buildComposerAction(
+                      icon: Icons.image_outlined,
+                      label: '图片',
+                      onTap: busy ? null : _showImageSourceSheet,
+                    ),
+                    SizedBox(width: 8.w),
+                    _buildComposerAction(
+                      icon: Icons.receipt_long_outlined,
+                      label: '订单卡片',
+                      onTap: busy ? null : _showOrderPicker,
+                    ),
+                    if (isUploading) ...<Widget>[
+                      SizedBox(width: 10.w),
+                      SizedBox(
+                        width: 12.r,
+                        height: 12.r,
+                        child: const CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                        ),
+                      ),
+                      SizedBox(width: 5.w),
+                      Text(
+                        '图片上传中…',
+                        style: TextStyle(
+                          fontSize: 11.5.sp,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                SizedBox(height: 8.h),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _textController,
+                        focusNode: _focusNode,
+                        enabled: !busy,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 2000,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        style: TextStyle(
+                          fontSize: 14.5.sp,
+                          height: 1.4,
+                          color: AppTheme.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: '请输入您想咨询的问题…',
+                          counterText: '',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 14.w,
+                            vertical: 11.h,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(22.r),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(22.r),
+                            borderSide: const BorderSide(
+                              color: AppTheme.brandGreen,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 8.w),
+                    FilledButton(
+                      onPressed: busy ? null : _handleSend,
+                      style: FilledButton.styleFrom(
+                        minimumSize: Size(48.w, 44.h),
+                        padding: EdgeInsets.zero,
+                        backgroundColor: AppTheme.brandGreen,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppTheme.brandGreen.withValues(
+                          alpha: 0.4,
+                        ),
+                        disabledForegroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(22.r),
+                        ),
+                      ),
+                      child: isSending
+                          ? SizedBox(
+                              width: 18.r,
+                              height: 18.r,
+                              child: const CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(Icons.send_rounded, size: 20.r),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  /// 构建底部快捷操作胶囊按钮
+  Widget _buildComposerAction({
+    required IconData icon,
+    required String label,
+    VoidCallback? onTap,
+  }) {
+    final bool enabled = onTap != null;
+    final Color color = enabled
+        ? AppTheme.textPrimary
+        : AppTheme.textSecondary.withValues(alpha: 0.6);
+    return Material(
+      color: const Color(0xFFF2F3F5),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 16.r, color: color),
+              SizedBox(width: 4.w),
+              Text(
+                label,
+                style: TextStyle(fontSize: 12.sp, color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 发送文本消息
+  ///
+  /// 发送成功后才清空输入框，发送失败保留草稿并提示原因。
+  Future<void> _handleSend() async {
+    if (_controller.isSending.value || _controller.isUploading.value) {
+      return;
+    }
+    final String text = _textController.text;
+    if (text.trim().isEmpty) {
+      _showTip('请输入消息内容');
+      return;
+    }
+    final String? error = await _controller.sendText(text);
+    if (!mounted) {
+      return;
+    }
+    if (error != null) {
+      _showTip(error);
+      return;
+    }
+    _textController.clear();
+  }
+
+  /// 弹出图片发送来源选择面板（拍照 / 从相册选择）
+  void _showImageSourceSheet() {
+    _dismissKeyboard();
+    Get.bottomSheet<void>(
+      backgroundColor: Colors.transparent,
+      Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 16.h),
+                child: Text(
+                  '发送图片',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+              const Divider(height: 1, thickness: 1, color: Color(0xFFF2F3F5)),
+              ListTile(
+                leading: Icon(
+                  Icons.photo_camera_outlined,
+                  size: 24.r,
+                  color: AppTheme.brandGreen,
+                ),
+                title: const Text('拍照'),
+                onTap: () {
+                  Get.back<void>();
+                  _sendImage(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.photo_library_outlined,
+                  size: 24.r,
+                  color: AppTheme.brandGreen,
+                ),
+                title: const Text('从相册选择'),
+                onTap: () {
+                  Get.back<void>();
+                  _sendImage(ImageSource.gallery);
+                },
+              ),
+              SizedBox(height: 8.h),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 12.h),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () => Get.back<void>(),
+                    child: const Text('取消'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 选择图片并上传发送
+  Future<void> _sendImage(ImageSource source) async {
+    final String? error = await _controller.pickAndSendImage(source: source);
+    if (!mounted) {
+      return;
+    }
+    if (error != null) {
+      _showTip(error);
+    }
+  }
+
+  /// 弹出最近订单选择面板，选中后发送订单卡片消息
+  Future<void> _showOrderPicker() async {
+    _dismissKeyboard();
+    final Order? selected = await showModalBottomSheet<Order>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return _OrderPickerSheet(controller: _controller);
+      },
+    );
+    if (selected == null || !mounted) {
+      return;
+    }
+    final String? error = await _controller.sendOrderCard(selected);
+    if (!mounted) {
+      return;
+    }
+    if (error != null) {
+      _showTip(error);
+    }
+  }
+
+  /// 底部轻提示（自动收起上一条，避免连续提示堆叠）
+  void _showTip(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      );
+  }
+}
+
+/// 根据订单状态返回展示颜色（与「我的订单」保持一致的视觉语义）
+Color _orderStatusColor(String status) {
+  switch (status) {
+    case 'PENDING':
+      return const Color(0xFFFA8C16);
+    case 'ACCEPTED':
+      return const Color(0xFF1677FF);
+    case 'PREPARING':
+      return const Color(0xFF722ED1);
+    case 'DELIVERING':
+      return AppTheme.brandGreen;
+    case 'COMPLETED':
+      return const Color(0xFF52C41A);
+    case 'CANCELLED':
+      return AppTheme.textSecondary;
+    default:
+      return AppTheme.textSecondary;
+  }
+}
+
+/// 客服聊天图片气泡（带 KeepAlive 保活，避免滚动时重复加载图片）
+///
+/// ListView 默认会销毁滚出视口的列表项；图片消息如果随之销毁，滚回来时需要
+/// 重新创建 Image 组件并重新解析网络图片，缓存未命中或被淘汰时会再次转圈。
+/// 本组件通过 AutomaticKeepAliveClientMixin 向列表声明保持存活，滚动离开视口时
+/// 不销毁已解码的图片帧，滚回时直接复用；同时通过 cacheWidth 按气泡显示宽度
+/// 解码缩略图，控制多张图片保活时的内存占用。
+class _ChatImageBubble extends StatefulWidget {
+  /// 构造图片气泡
+  ///
+  /// [url] 图片地址；[onTap] 点击查看全屏大图的回调。
+  const _ChatImageBubble({required this.url, required this.onTap});
+
+  /// 图片地址
+  final String url;
+
+  /// 点击图片回调
+  final VoidCallback onTap;
+
+  /// 创建图片气泡状态
+  @override
+  State<_ChatImageBubble> createState() => _ChatImageBubbleState();
+}
+
+/// 图片气泡状态：声明列表保活并构建图片加载 / 失败 / 正常展示三种状态
+class _ChatImageBubbleState extends State<_ChatImageBubble>
+    with AutomaticKeepAliveClientMixin<_ChatImageBubble> {
+  /// 始终请求列表保留本组件状态，避免滚动出去后销毁导致图片重新加载
+  @override
+  bool get wantKeepAlive => true;
+
+  /// 构建图片气泡
+  @override
+  Widget build(BuildContext context) {
+    // AutomaticKeepAliveClientMixin 要求调用 super.build 以维持保活协议
+    super.build(context);
+    if (widget.url.isEmpty) {
+      return _buildImagePlaceholder();
+    }
+    // 按气泡显示宽度 × 设备像素比解码缩略图，减少保活图片的内存占用
+    final double pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final int cacheWidth = (150.w * pixelRatio).round();
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12.r),
+        child: Container(
+          width: 150.w,
+          constraints: BoxConstraints(maxHeight: 200.h),
+          color: const Color(0xFFE5E6EB),
+          child: Image.network(
+            widget.url,
+            width: 150.w,
+            fit: BoxFit.cover,
+            cacheWidth: cacheWidth < 1 ? 1 : cacheWidth,
+            gaplessPlayback: true,
+            loadingBuilder:
+                (
+                  BuildContext context,
+                  Widget child,
+                  ImageChunkEvent? loadingProgress,
+                ) {
+                  if (loadingProgress == null) {
+                    return child;
+                  }
+                  return SizedBox(
+                    width: 150.w,
+                    height: 110.h,
+                    child: const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
+                },
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stackTrace) {
+                  return _buildImagePlaceholder();
+                },
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建图片加载失败占位（尺寸与缩小后的图片气泡保持一致）
+  Widget _buildImagePlaceholder() {
+    return Container(
+      width: 150.w,
+      height: 90.h,
+      color: const Color(0xFFE5E6EB),
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.broken_image_outlined,
+            size: 24.r,
+            color: AppTheme.textSecondary,
+          ),
+          SizedBox(height: 4.h),
+          Text(
+            '图片加载失败',
+            style: TextStyle(fontSize: 11.sp, color: AppTheme.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 「发送订单卡片」底部选择面板
+///
+/// 打开时拉取当前用户最近 10 条订单；加载中 / 失败重试 / 空列表 / 订单列表
+/// 四种状态分别展示，点击订单后把所选订单返回给页面发送卡片消息。
+class _OrderPickerSheet extends StatefulWidget {
+  /// 构造订单选择面板
+  const _OrderPickerSheet({required this.controller});
+
+  /// 客服页面控制器（复用其订单查询方法）
+  final CustomerServiceController controller;
+
+  /// 创建面板状态
+  @override
+  State<_OrderPickerSheet> createState() => _OrderPickerSheetState();
+}
+
+/// 订单选择面板状态
+class _OrderPickerSheetState extends State<_OrderPickerSheet> {
+  /// 最近订单请求 Future
+  late Future<List<Order>> _ordersFuture;
+
+  /// 初始化：发起最近订单查询
+  @override
+  void initState() {
+    super.initState();
+    _ordersFuture = widget.controller.fetchRecentOrders();
+  }
+
+  /// 重新加载最近订单
+  void _reload() {
+    setState(() {
+      _ordersFuture = widget.controller.fetchRecentOrders();
+    });
+  }
+
+  /// 构建面板内容
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.sizeOf(context).height * 0.62,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 15.h),
+              child: Text(
+                '发送订单卡片',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: Color(0xFFF2F3F5)),
+            Expanded(
+              child: FutureBuilder<List<Order>>(
+                future: _ordersFuture,
+                builder:
+                    (
+                      BuildContext context,
+                      AsyncSnapshot<List<Order>> snapshot,
+                    ) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                        );
+                      }
+                      if (snapshot.hasError) {
+                        final Object? error = snapshot.error;
+                        final String message = error is ApiException
+                            ? error.message
+                            : '加载订单失败，请稍后重试';
+                        return _buildError(message);
+                      }
+                      final List<Order> orders = snapshot.data ?? <Order>[];
+                      if (orders.isEmpty) {
+                        return _buildEmpty();
+                      }
+                      return _buildOrderList(orders);
+                    },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建加载失败占位
+  Widget _buildError(String message) {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 42.r,
+              color: AppTheme.textSecondary,
+            ),
+            SizedBox(height: 10.h),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5.sp,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+            SizedBox(height: 12.h),
+            OutlinedButton(onPressed: _reload, child: const Text('重试')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建暂无订单占位
+  Widget _buildEmpty() {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.receipt_long_outlined,
+              size: 46.r,
+              color: AppTheme.textSecondary,
+            ),
+            SizedBox(height: 10.h),
+            Text(
+              '暂无可发送的订单',
+              style: TextStyle(
+                fontSize: 15.sp,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            SizedBox(height: 6.h),
+            Text(
+              '下单后可以在这里把订单卡片发给客服',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5.sp,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建可选择的订单列表
+  Widget _buildOrderList(List<Order> orders) {
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 16.h),
+      itemCount: orders.length,
+      separatorBuilder: (BuildContext context, int index) =>
+          SizedBox(height: 10.h),
+      itemBuilder: (BuildContext context, int index) {
+        final Order order = orders[index];
+        return _buildOrderTile(order);
+      },
+    );
+  }
+
+  /// 构建单个订单选项
+  Widget _buildOrderTile(Order order) {
+    final String summary = order.items.isEmpty
+        ? '暂无商品明细'
+        : order.items
+              .map((OrderLine line) => '${line.dishName} ×${line.quantity}')
+              .join('、');
+    final Color statusColor = _orderStatusColor(order.status);
+    return Material(
+      color: AppTheme.pageBackground,
+      borderRadius: BorderRadius.circular(12.r),
+      child: InkWell(
+        onTap: () => Navigator.of(context).pop(order),
+        borderRadius: BorderRadius.circular(12.r),
+        child: Padding(
+          padding: EdgeInsets.all(12.w),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  // 订单号完整展示，不因宽度不足被省略号截断：
+                  // 流水号进位后订单号会更长，去掉 maxLines / overflow 让其按可用宽度完整换行展示
+                  Expanded(
+                    child: Text(
+                      '订单 #${order.displayNo}',
+                      style: TextStyle(
+                        fontSize: 14.5.sp,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 7.w,
+                      vertical: 2.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      order.statusLabel,
+                      style: TextStyle(
+                        fontSize: 11.sp,
+                        fontWeight: FontWeight.w600,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 6.h),
+              Text(
+                summary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5.sp,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              SizedBox(height: 8.h),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      order.deliveryTime.isEmpty
+                          ? order.createdAtText
+                          : '送达 ${order.deliveryTime}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5.sp,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    '合计 ${order.totalAmountText}',
+                    style: TextStyle(
+                      fontSize: 13.5.sp,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.brandGreen,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

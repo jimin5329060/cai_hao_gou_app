@@ -63,7 +63,8 @@ class _OrderListPageState extends State<OrderListPage> {
     if (notification is ScrollUpdateNotification &&
         notification.dragDetails != null &&
         notification.metrics.extentAfter <= 0 &&
-        notification.metrics.pixels - notification.metrics.maxScrollExtent >= 24) {
+        notification.metrics.pixels - notification.metrics.maxScrollExtent >=
+            24) {
       controller.loadMore();
     } else if (notification is OverscrollNotification &&
         notification.dragDetails != null &&
@@ -146,19 +147,20 @@ class _OrderListPageState extends State<OrderListPage> {
       onRefresh: controller.loadOrders,
       refreshTriggerPullDistance: 72.h,
       refreshIndicatorExtent: 56.h,
-      builder: (
-        BuildContext context,
-        RefreshIndicatorMode refreshState,
-        double pulledExtent,
-        double refreshTriggerPullDistance,
-        double refreshIndicatorExtent,
-      ) {
-        return _buildRefreshIndicator(
-          refreshState,
-          pulledExtent,
-          refreshTriggerPullDistance,
-        );
-      },
+      builder:
+          (
+            BuildContext context,
+            RefreshIndicatorMode refreshState,
+            double pulledExtent,
+            double refreshTriggerPullDistance,
+            double refreshIndicatorExtent,
+          ) {
+            return _buildRefreshIndicator(
+              refreshState,
+              pulledExtent,
+              refreshTriggerPullDistance,
+            );
+          },
     );
   }
 
@@ -213,10 +215,7 @@ class _OrderListPageState extends State<OrderListPage> {
   Widget _buildLoadMoreFooter(OrderController controller) {
     final Widget content;
     if (controller.isLoadingMore.value) {
-      content = const BrandLoadingIndicator(
-        text: '正在加载更多订单…',
-        logoSize: 30,
-      );
+      content = const BrandLoadingIndicator(text: '正在加载更多订单…', logoSize: 30);
     } else if (controller.loadMoreError.value.isNotEmpty) {
       content = GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -271,7 +270,7 @@ class _OrderListPageState extends State<OrderListPage> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  '订单 #${order.id}',
+                  '订单 #${order.displayNo}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -295,10 +294,7 @@ class _OrderListPageState extends State<OrderListPage> {
           if (order.items.isEmpty)
             Text(
               '暂无菜品明细',
-              style: TextStyle(
-                fontSize: 12.sp,
-                color: AppTheme.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12.sp, color: AppTheme.textSecondary),
             )
           else
             for (final OrderLine line in order.items)
@@ -392,11 +388,7 @@ class _OrderListPageState extends State<OrderListPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
-            Icons.info_outline,
-            size: 16.r,
-            color: const Color(0xFFF53F3F),
-          ),
+          Icon(Icons.info_outline, size: 16.r, color: const Color(0xFFF53F3F)),
           SizedBox(width: 6.w),
           Expanded(
             child: Text(
@@ -422,19 +414,13 @@ class _OrderListPageState extends State<OrderListPage> {
         children: <Widget>[
           Text(
             label,
-            style: TextStyle(
-              fontSize: 12.sp,
-              color: AppTheme.textSecondary,
-            ),
+            style: TextStyle(fontSize: 12.sp, color: AppTheme.textSecondary),
           ),
           SizedBox(width: 8.w),
           Expanded(
             child: Text(
               value,
-              style: TextStyle(
-                fontSize: 12.sp,
-                color: AppTheme.textPrimary,
-              ),
+              style: TextStyle(fontSize: 12.sp, color: AppTheme.textPrimary),
             ),
           ),
         ],

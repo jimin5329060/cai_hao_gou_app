@@ -171,18 +171,12 @@ class ProfilePage extends StatelessWidget {
           SizedBox(height: 4.h),
           Text(
             user?.phone ?? '',
-            style: TextStyle(
-              fontSize: 13.sp,
-              color: AppTheme.textSecondary,
-            ),
+            style: TextStyle(fontSize: 13.sp, color: AppTheme.textSecondary),
           ),
           SizedBox(height: 8.h),
           Text(
             uploading ? '头像上传中...' : '点击头像更换',
-            style: TextStyle(
-              fontSize: 12.sp,
-              color: AppTheme.textSecondary,
-            ),
+            style: TextStyle(fontSize: 12.sp, color: AppTheme.textSecondary),
           ),
         ],
       ),
@@ -247,10 +241,7 @@ class ProfilePage extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: TextStyle(
-                  fontSize: 15.sp,
-                  color: AppTheme.textPrimary,
-                ),
+                style: TextStyle(fontSize: 15.sp, color: AppTheme.textPrimary),
               ),
             ),
             if (trailing != null)
