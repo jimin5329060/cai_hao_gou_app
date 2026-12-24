@@ -67,16 +67,39 @@ class AppConfig {
 
   /// 内部接口联调版的统一说明文案
   ///
-  /// dev 构建只用于打通接口与验证流程，不提供在线支付，也不产生真实交易，
+  /// 联调版构建只用于打通接口与验证流程，不提供在线支付，也不产生真实交易，
   /// 界面上必须如实标注，保证展示内容与备案材料一致。
   static const String integrationNotice = '内部接口联调版 · 仅供功能验证，不提供在线支付与真实交易';
 
+  /// 【形态开关】是否启用「内部接口联调版」（公安备案期间专用）
+  ///
+  /// 这是全 App 唯一的形态设置，改这里一处即可整体切换，无需改动任何页面代码：
+  /// - `false`（当前默认）：原有电商 UI + 原有接口。底部导航恢复
+  ///   「首页 / 购物车 / 在线客服 / 我的」，菜品价格与加购、结算、订单、
+  ///   收货地址、客服会话等全部按原样呈现，请求仍走既有 /api/v1 接口；
+  /// - `true`：备案期间的联调版。只显示「记账 / 我的」，隐藏交易相关 UI，
+  ///   首页与结算改为测试文案，记账页使用新增的 /api/v1/expenses 接口。
+  ///
+  /// 两种形态共用同一套 service/controller 注册，新增的记账模块只是常驻不请求，
+  /// 原有接口与页面代码完整保留，所以切换是可逆的，也不影响 uat / prod。
+  static const bool integrationBuildEnabled = false;
+
+  /// 编译参数 INTEGRATION_BUILD：用于不改代码临时覆盖形态开关
+  ///
+  /// 未传时为空串，使用 [integrationBuildEnabled]；传入 `true`/`false` 时以它为准，
+  /// 例如 `flutter build apk --flavor dev --dart-define=INTEGRATION_BUILD=true`。
+  static const String _integrationBuildOverride = String.fromEnvironment(
+    'INTEGRATION_BUILD',
+  );
+
   /// 是否为「内部接口联调版」构建
   ///
-  /// 目前仅 dev 环境为联调版：该构建的品牌名、首页与结算文案按非交易形态呈现，
-  /// 但接口调用与流程页面仍保留，便于开发期跑通全链路。
-  /// uat / prod 保持正式业务形态，后续如需调整只改这一处判定。
-  static bool get isIntegrationBuild => env == AppEnv.dev;
+  /// 首页、购物车、主框架 Tab、我的页面等所有形态分支都只读取这里，
+  /// 判定优先级：编译参数 INTEGRATION_BUILD > [integrationBuildEnabled]。
+  /// 需要切回原来的 UI + 接口时，确认 [integrationBuildEnabled] 为 false 即可。
+  static bool get isIntegrationBuild => _integrationBuildOverride.isEmpty
+      ? integrationBuildEnabled
+      : _integrationBuildOverride.toLowerCase() == 'true';
 
   /// 界面标题：联调版带明确后缀，避免与备案名称产生歧义
   static String get pageTitle =>

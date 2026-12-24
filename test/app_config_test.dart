@@ -24,6 +24,15 @@ void main() {
     });
   });
 
+  group('形态开关', () {
+    test('默认关闭联调版：使用原有 UI + 原有接口，名称保持「菜好记」', () {
+      // 若用 --dart-define=INTEGRATION_BUILD=true 构建/跑测试，此处会按覆盖值变化
+      expect(AppConfig.integrationBuildEnabled, isFalse);
+      expect(AppConfig.isIntegrationBuild, isFalse);
+      expect(AppConfig.pageTitle, '菜好记');
+    });
+  });
+
   group('AppConfig.apiOrigin（未传 API_ORIGIN / API_HOST 时）', () {
     tearDown(() {
       // 清理平台覆盖，避免影响其他测试

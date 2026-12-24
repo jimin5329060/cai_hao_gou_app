@@ -49,8 +49,9 @@ class _MainPageState extends State<MainPage> {
 
   /// 联调版 Tab 页面：只保留「记账」「我的」，不呈现购物车/客服等交易链路
   ///
-  /// 原有页面代码完整保留，uat / prod 仍走 [_pages]；
-  /// 这里通过编译期开关决定提交备案的构建实际提供哪些功能。
+  /// 原有页面代码完整保留，实际使用哪套 Tab 由统一开关
+  /// [AppConfig.isIntegrationBuild] 决定（设置位于 AppConfig.integrationBuildEnabled，
+  /// 也可用构建参数 INTEGRATION_BUILD 覆盖）；当前默认关闭，即走 [_pages] 原电商形态。
   static const List<Widget> _integrationPages = <Widget>[
     ExpensePage(),
     ProfilePage(),
