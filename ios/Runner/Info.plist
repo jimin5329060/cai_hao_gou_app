@@ -69,7 +69,7 @@
 	</dict>
 	<!-- iOS 14+ 本地网络权限：真机访问 192.168.x.x 后端必须声明用途，否则系统直接拒绝连接 -->
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>需要访问局域网内的菜好购服务器，以获取菜品、下单和订单数据</string>
+	<string>需要访问局域网内的开发服务器，以完成接口联调与数据校验</string>
 	<!-- 更换头像：image_picker 从相册选图 / 拍照需要声明用途，否则调用时系统直接拒绝 -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>需要访问相册以选择图片作为您的头像</string>
@@ -84,7 +84,8 @@
 	<array>
 		<string>_dartVmService._tcp</string>
 	</array>
-	<!-- 开发期允许通过 http 访问本机/局域网后端；上线切 https 后可移除 -->
+	<!-- 开发期仅允许通过 http 访问本机/局域网后端；备案后业务接口统一走 HTTPS 域名，
+	     不再为公网 IP 134.175.61.58 保留明文例外 -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -94,14 +95,6 @@
 			<key>localhost</key>
 			<dict>
 				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-			<!-- 临时：备案未下来前 dev 用服务器公网 IP 直连后端（http 明文），上线前移除 -->
-			<key>134.175.61.58</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-				<key>NSIncludesSubdomains</key>
 				<true/>
 			</dict>
 		</dict>

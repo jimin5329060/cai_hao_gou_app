@@ -56,8 +56,31 @@ class AppConfig {
   // 私有构造：本类只提供静态成员，禁止实例化
   AppConfig._();
 
-  /// App 显示名称，用于界面标题等场景
-  static const String appName = '菜好购';
+  /// App 显示名称，与 App 备案名称保持一致，用于界面标题等场景
+  static const String appName = '菜好记';
+
+  /// ICP 备案号（按备案要求在 App 显著位置展示，并链接工信部备案管理系统）
+  static const String icpNumber = '粤ICP备2026214583号';
+
+  /// 工信部备案管理系统网址，备案号点击后跳转供公众查询核对
+  static const String icpQueryUrl = 'https://beian.miit.gov.cn';
+
+  /// 内部接口联调版的统一说明文案
+  ///
+  /// dev 构建只用于打通接口与验证流程，不提供在线支付，也不产生真实交易，
+  /// 界面上必须如实标注，保证展示内容与备案材料一致。
+  static const String integrationNotice = '内部接口联调版 · 仅供功能验证，不提供在线支付与真实交易';
+
+  /// 是否为「内部接口联调版」构建
+  ///
+  /// 目前仅 dev 环境为联调版：该构建的品牌名、首页与结算文案按非交易形态呈现，
+  /// 但接口调用与流程页面仍保留，便于开发期跑通全链路。
+  /// uat / prod 保持正式业务形态，后续如需调整只改这一处判定。
+  static bool get isIntegrationBuild => env == AppEnv.dev;
+
+  /// 界面标题：联调版带明确后缀，避免与备案名称产生歧义
+  static String get pageTitle =>
+      isIntegrationBuild ? '$appName · 接口联调版' : appName;
 
   /// 后端服务端口（FastAPI 默认 8000，仅 dev 本机地址使用）
   static const int apiPort = 8000;
@@ -96,14 +119,13 @@ class AppConfig {
   // ---------------------------------------------------------------------------
   /// dev（开发）环境后端根地址
   ///
-  /// 【临时方案】dev-api.jfyqlgc.cn 域名备案尚未下来，直接访问会被腾讯云拦截并跳转到
-  /// dnspod 拦截页，因此暂时改用服务器公网 IP + 端口直连 dev 实例。
-  /// 该地址已实测 /health 返回 {"status":"ok"}；由于是 http 明文地址，需要客户端放行明文流量：
-  /// - Android 主 manifest 已开启 android:usesCleartextTraffic="true"
-  /// - iOS Info.plist 已为 134.175.61.58 配置 ATS 例外（上线前需移除）
-  /// 备案完成、域名恢复可访问后，务必把这里改回 https://dev-api.jfyqlgc.cn。
-  /// 本地调试仍可用 --dart-define=API_ORIGIN=... 覆盖（优先级最高，不受此默认值影响）。
-  static const String devOrigin = 'http://134.175.61.58:8003';
+  /// ICP 备案已完成，dev 实例改走备案域名的 HTTPS 443 端口，由 nginx 反代到
+  /// 127.0.0.1:8003；与 uat / prod 一样不再使用 http 明文公网 IP 直连。
+  /// 因此 Android 主清单的 usesCleartextTraffic、iOS ATS 中的 134.175.61.58
+  /// 例外已同步移除；客服 WebSocket 会据 https 自动派生 wss（nginx 已放行 Upgrade）。
+  /// 本地调试仍可用 --dart-define=API_ORIGIN=... 覆盖（优先级最高）；
+  /// API_HOST 覆盖会拼出 http 明文地址，仅适合仍放行明文的临时调试包。
+  static const String devOrigin = 'https://dev-api.jfyqlgc.cn';
 
   /// uat（预发）环境后端根地址
   ///

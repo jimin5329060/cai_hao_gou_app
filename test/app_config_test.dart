@@ -30,10 +30,10 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    test('dev 环境：备案期间默认指向服务器公网 IP', () {
+    test('dev 环境：备案后默认指向 HTTPS 域名', () {
       expect(AppConfig.env, AppEnv.dev);
-      expect(AppConfig.apiOrigin, 'http://134.175.61.58:8003');
-      expect(AppConfig.apiBaseUrl, 'http://134.175.61.58:8003/api/v1');
+      expect(AppConfig.apiOrigin, 'https://dev-api.jfyqlgc.cn');
+      expect(AppConfig.apiBaseUrl, 'https://dev-api.jfyqlgc.cn/api/v1');
     });
 
     test('uat / prod 环境：分别指向 uat-api / api 子域名', () {
@@ -59,11 +59,11 @@ void main() {
       AppConfig.setEnv(AppEnv.dev);
       expect(
         AppConfig.userAgreementUrl,
-        'http://134.175.61.58:8003/api/v1/agreements/user',
+        'https://dev-api.jfyqlgc.cn/api/v1/agreements/user',
       );
       expect(
         AppConfig.privacyPolicyUrl,
-        'http://134.175.61.58:8003/api/v1/agreements/privacy',
+        'https://dev-api.jfyqlgc.cn/api/v1/agreements/privacy',
       );
     });
   });

@@ -5,9 +5,11 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../../data/models/dish.dart';
+import '../../routes/app_routes.dart';
 import '../auth/auth_controller.dart';
 import '../cart/cart_controller.dart';
 import 'home_controller.dart';
@@ -33,7 +35,7 @@ class HomePage extends StatelessWidget {
 
     return Scaffold(
       // 退出登录已移到「我的」页面，首页只保留品牌标题
-      appBar: AppBar(title: const Text('菜好购')),
+      appBar: AppBar(title: Text(AppConfig.pageTitle)),
       // 下拉刷新：触发控制器的 refreshDishes，完成后动画自动收起
       body: RefreshIndicator(
         onRefresh: controller.refreshDishes,
@@ -42,6 +44,9 @@ class HomePage extends StatelessWidget {
           slivers: <Widget>[
             // 顶部用户信息卡（随登录态变化刷新）
             SliverToBoxAdapter(child: _buildUserCard(auth)),
+            // 联调版醒目说明条：备案材料需与真实展示内容一致，dev 构建必须明示
+            if (AppConfig.isIntegrationBuild)
+              SliverToBoxAdapter(child: _buildIntegrationNotice()),
             // 区块标题
             SliverToBoxAdapter(child: _buildSectionTitle()),
             // 菜品内容区：根据加载态 / 错误态 / 空态 / 列表态切换
@@ -107,12 +112,65 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  /// 构建菜品区块标题
+  /// 构建联调版说明条
+  ///
+  /// 只在 dev 联调版显示：明确本构建的用途、后端地址与备案号，
+  /// 让首页截图与备案申报内容一致；备案号可点击跳转工信部备案管理系统。
+  Widget _buildIntegrationNotice() {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 8.h),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        decoration: BoxDecoration(
+          color: AppTheme.brandGreen.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12.r),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              AppConfig.integrationNotice,
+              style: TextStyle(
+                fontSize: 13.sp,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.brandGreen,
+              ),
+            ),
+            SizedBox(height: 6.h),
+            Text(
+              '当前环境：${AppConfig.env.label}　用途：接口联调与流程验证',
+              style: TextStyle(fontSize: 11.sp, color: AppTheme.textSecondary),
+            ),
+            SizedBox(height: 6.h),
+            GestureDetector(
+              onTap: () => Get.toNamed(
+                AppRoutes.agreement,
+                arguments: <String, String>{
+                  'title': 'ICP备案信息',
+                  'url': AppConfig.icpQueryUrl,
+                },
+              ),
+              child: Text(
+                AppConfig.icpNumber,
+                style: TextStyle(
+                  fontSize: 12.sp,
+                  color: AppTheme.brandGreen,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建菜品区块标题（联调版改为中性文案，避免呈现商品售卖形态）
   Widget _buildSectionTitle() {
     return Padding(
       padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 8.h),
       child: Text(
-        '今日新鲜',
+        AppConfig.isIntegrationBuild ? '接口数据校验（测试数据）' : '今日新鲜',
         style: TextStyle(
           fontSize: 16.sp,
           fontWeight: FontWeight.w600,
@@ -236,40 +294,43 @@ class HomePage extends StatelessWidget {
                     ),
                   ),
                 ],
-                SizedBox(height: 8.h),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    // 价格 + 单位（如 ¥40.00/斤）：空间不足时等比缩小而不是省略截断，
-                    // 确保「多少钱」始终完整显示，不被右侧库存文字挤成 "¥40.00..."
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          dish.priceWithUnitText,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.brandGreen,
+                // 联调版只展示接口返回的示例数据，不呈现价格、库存与加购等交易元素
+                if (!AppConfig.isIntegrationBuild) ...<Widget>[
+                  SizedBox(height: 8.h),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      // 价格 + 单位（如 ¥40.00/斤）：空间不足时等比缩小而不是省略截断，
+                      // 确保「多少钱」始终完整显示，不被右侧库存文字挤成 "¥40.00..."
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            dish.priceWithUnitText,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.brandGreen,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    SizedBox(width: 6.w),
-                    Text(
-                      dish.stockText,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 11.sp,
-                        color: AppTheme.textSecondary,
+                      SizedBox(width: 6.w),
+                      Text(
+                        dish.stockText,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 11.sp,
+                          color: AppTheme.textSecondary,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 10.h),
-                _buildCartControl(dish),
+                    ],
+                  ),
+                  SizedBox(height: 10.h),
+                  _buildCartControl(dish),
+                ],
               ],
             ),
           ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/cart_item.dart';
 import '../../routes/app_routes.dart';
@@ -112,14 +113,18 @@ class CartPage extends StatelessWidget {
             child: SizedBox(
               width: 76.w,
               height: 76.w,
-              child: item.dish!.image == null || item.dish!.image!.trim().isEmpty
+              child:
+                  item.dish!.image == null || item.dish!.image!.trim().isEmpty
                   ? _imagePlaceholder()
                   : Image.network(
                       item.dish!.image!,
                       fit: BoxFit.cover,
                       errorBuilder:
-                          (BuildContext context, Object error, StackTrace? stack) =>
-                              _imagePlaceholder(),
+                          (
+                            BuildContext context,
+                            Object error,
+                            StackTrace? stack,
+                          ) => _imagePlaceholder(),
                     ),
             ),
           ),
@@ -446,32 +451,41 @@ class CartPage extends StatelessWidget {
                       );
                     }
                     return Text(
-                      '共 ${controller.totalQuantity.value} 件',
+                      AppConfig.isIntegrationBuild
+                          ? '接口联调数据 · 不产生真实交易'
+                          : '共 ${controller.totalQuantity.value} 件',
                       style: TextStyle(
                         fontSize: 11.sp,
                         color: AppTheme.textSecondary,
                       ),
                     );
                   }),
-                  Obx(() => Text(
-                        '合计 ${controller.totalAmountText}',
-                        style: TextStyle(
-                          fontSize: 18.sp,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.brandGreen,
-                        ),
-                      )),
+                  Obx(
+                    () => Text(
+                      AppConfig.isIntegrationBuild
+                          ? '测试数据合计 ${controller.totalAmountText}'
+                          : '合计 ${controller.totalAmountText}',
+                      style: TextStyle(
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.brandGreen,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-            Obx(() => FilledButton(
-                  onPressed: controller.isEmpty ||
-                          controller.hasInvalid ||
-                          controller.isMutating.value
-                      ? null
-                      : () => Get.toNamed(AppRoutes.checkout),
-                  child: const Text('去结算'),
-                )),
+            Obx(
+              () => FilledButton(
+                onPressed:
+                    controller.isEmpty ||
+                        controller.hasInvalid ||
+                        controller.isMutating.value
+                    ? null
+                    : () => Get.toNamed(AppRoutes.checkout),
+                child: Text(AppConfig.isIntegrationBuild ? '提交测试订单' : '去结算'),
+              ),
+            ),
           ],
         ),
       ),

@@ -1,5 +1,5 @@
 name: changhaogou
-description: "菜好购 - 面向年轻白领的生鲜电商配送 App"
+description: "菜好记 - 内部接口联调与 App 流程验证"
 # 私有项目，禁止误发布到 pub.dev
 publish_to: 'none'
 
@@ -102,6 +102,14 @@ dev_dependencies:
 flutter:
   # 引入 Material 图标字体
   uses-material-design: true
+
+  # iOS 真机调试方式：Flutter 3.35+ 对 iOS 17+/Xcode 26+ 真机默认改用
+  # devicectl + LLDB 安装并启动 App，部分环境 LLDB 附加超时会卡住启动流程。
+  # 这里按 Flutter 官方提示在项目级关闭，回退到原来的 Xcode automation 方式；
+  # 只影响真机调试器的启动方式，debug 模式与热重载不受影响。
+  # 用全局开关也可以：flutter config --no-enable-lldb-debugging（会影响其它项目）
+  config:
+    enable-lldb-debugging: false
 
   # 随包打包的静态资源
   assets:

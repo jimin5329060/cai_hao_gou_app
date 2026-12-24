@@ -1,11 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 访问后端接口与 MQTT 需要网络权限（release 包同样需要，故写在主清单） -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 备案完成后业务接口统一走 HTTPS 域名，主清单不再全局放行 http 明文流量；
+         本地需要用 http 明文调试时，请在对应 flavor/debug 清单中单独声明 -->
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"

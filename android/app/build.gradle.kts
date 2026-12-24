@@ -45,19 +45,19 @@ android {
             dimension = "env"
             // 开发包：包名加 .dev 后缀，与 uat / 正式包区分
             applicationId = "com.xkhycaihaogou.app.dev"
-            resValue("string", "app_name", "菜好购 Dev")
+            resValue("string", "app_name", "菜好记 Dev")
         }
         create("uat") {
             dimension = "env"
             // 预发包：包名加 .uat 后缀
             applicationId = "com.xkhycaihaogou.app.uat"
-            resValue("string", "app_name", "菜好购 UAT")
+            resValue("string", "app_name", "菜好记 UAT")
         }
         create("pro") {
             dimension = "env"
             // 正式包：沿用主包名
             applicationId = "com.xkhycaihaogou.app"
-            resValue("string", "app_name", "菜好购")
+            resValue("string", "app_name", "菜好记")
         }
     }
 

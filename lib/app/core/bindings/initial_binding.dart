@@ -10,6 +10,8 @@ import '../../modules/address/address_controller.dart';
 import '../../modules/auth/auth_controller.dart';
 import '../../modules/cart/cart_controller.dart';
 import '../../modules/customer_service/customer_service_controller.dart';
+import '../../modules/expense/expense_controller.dart';
+import '../../modules/expense/expense_service.dart';
 import '../../modules/home/home_controller.dart';
 import '../../modules/orders/order_controller.dart';
 import '../../modules/profile/profile_controller.dart';
@@ -55,6 +57,11 @@ class InitialBinding extends Bindings {
       CustomerServiceService(Get.find<ApiClient>()),
       permanent: true,
     );
+    // 买菜支出记录（独立记账模块）：与电商接口并列，共用同一个 Dio 实例
+    Get.put<ExpenseService>(
+      ExpenseService(Get.find<ApiClient>()),
+      permanent: true,
+    );
 
     // 页面/流程控制器
     final AuthController authController = Get.put<AuthController>(
@@ -97,6 +104,11 @@ class InitialBinding extends Bindings {
       addressController.onUserChanged(user);
       customerServiceController.onUserChanged(user);
     });
+    // 买菜支出记录控制器：常驻，记账页首次构建时拉取当前账号记录
+    Get.put<ExpenseController>(
+      ExpenseController(Get.find<ExpenseService>()),
+      permanent: true,
+    );
     // 「我的」页面控制器：负责昵称修改、头像上传与版本号读取
     Get.put<ProfileController>(
       ProfileController(Get.find<AuthService>(), authController),

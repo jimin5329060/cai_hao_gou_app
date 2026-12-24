@@ -45,16 +45,19 @@ class ProfilePage extends StatelessWidget {
             SizedBox(height: 16.h),
             // 账号资料相关功能
             _buildGroup(<Widget>[
-              _buildMenuItem(
-                icon: Icons.receipt_long_outlined,
-                title: '我的订单',
-                onTap: () => Get.toNamed(AppRoutes.orders),
-              ),
-              _buildMenuItem(
-                icon: Icons.location_on_outlined,
-                title: '收货地址',
-                onTap: () => Get.toNamed(AppRoutes.address),
-              ),
+              // 联调版不呈现订单/地址等交易链路入口；原有页面代码保留，uat/prod 正常展示
+              if (!AppConfig.isIntegrationBuild) ...<Widget>[
+                _buildMenuItem(
+                  icon: Icons.receipt_long_outlined,
+                  title: '我的订单',
+                  onTap: () => Get.toNamed(AppRoutes.orders),
+                ),
+                _buildMenuItem(
+                  icon: Icons.location_on_outlined,
+                  title: '收货地址',
+                  onTap: () => Get.toNamed(AppRoutes.address),
+                ),
+              ],
               _buildMenuItem(
                 icon: Icons.badge_outlined,
                 title: '修改昵称',
@@ -85,6 +88,19 @@ class ProfilePage extends StatelessWidget {
                 icon: Icons.info_outline_rounded,
                 title: '版本号',
                 trailing: profile.versionLabel.value,
+              ),
+              // 联调版明示用途，保证「我的」页与备案申报内容一致
+              if (AppConfig.isIntegrationBuild)
+                _buildMenuItem(
+                  icon: Icons.build_circle_outlined,
+                  title: '版本说明',
+                  trailing: '内部接口联调版',
+                ),
+              // ICP 备案号在 App 显著位置展示，点击跳转工信部备案管理系统供查询核对
+              _buildMenuItem(
+                icon: Icons.gpp_good_outlined,
+                title: AppConfig.icpNumber,
+                onTap: () => _openAgreement('ICP备案信息', AppConfig.icpQueryUrl),
               ),
             ]),
             SizedBox(height: 28.h),

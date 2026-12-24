@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../cart/cart_controller.dart';
+import '../expense/expense_page.dart';
 import '../cart/cart_page.dart';
 import '../customer_service/customer_service_controller.dart';
 import '../customer_service/customer_service_page.dart';
@@ -37,13 +39,37 @@ class _MainPageState extends State<MainPage> {
   /// 「购物车」Tab 下标（切换时触发购物车实时对账刷新）
   static const int _cartTabIndex = 1;
 
-  /// 四个 Tab 对应的页面（常驻，切换时不销毁，保留滚动位置与状态）
+  /// 四个 Tab 对应的页面（正式业务形态，常驻不销毁，保留滚动位置与状态）
   static const List<Widget> _pages = <Widget>[
     HomePage(),
     CartPage(),
     CustomerServicePage(),
     ProfilePage(),
   ];
+
+  /// 联调版 Tab 页面：只保留「记账」「我的」，不呈现购物车/客服等交易链路
+  ///
+  /// 原有页面代码完整保留，uat / prod 仍走 [_pages]；
+  /// 这里通过编译期开关决定提交备案的构建实际提供哪些功能。
+  static const List<Widget> _integrationPages = <Widget>[
+    ExpensePage(),
+    ProfilePage(),
+  ];
+
+  /// 联调版底部导航项
+  static const List<BottomNavigationBarItem> _integrationItems =
+      <BottomNavigationBarItem>[
+        BottomNavigationBarItem(
+          icon: Icon(Icons.receipt_long_outlined),
+          activeIcon: Icon(Icons.receipt_long),
+          label: '记账',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline_rounded),
+          activeIcon: Icon(Icons.person_rounded),
+          label: '我的',
+        ),
+      ];
 
   /// 切换底部导航 Tab
   ///
@@ -62,7 +88,8 @@ class _MainPageState extends State<MainPage> {
       _currentIndex = index;
     });
     customerService.setTabActive(index == _customerServiceTabIndex);
-    if (index == _cartTabIndex) {
+    // 联调版没有购物车 Tab，避免下标 1（我的）误触发购物车对账刷新
+    if (!AppConfig.isIntegrationBuild && index == _cartTabIndex) {
       Get.find<CartController>().loadCart();
     }
   }
@@ -76,7 +103,10 @@ class _MainPageState extends State<MainPage> {
 
     return Scaffold(
       // IndexedStack 只显示当前 Tab，但会保留另外三个 Tab 的 State
-      body: IndexedStack(index: _currentIndex, children: _pages),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: AppConfig.isIntegrationBuild ? _integrationPages : _pages,
+      ),
       // Obx 同时监听购物车件数与客服未读数，任一变化都会即时刷新底部角标
       bottomNavigationBar: Obx(() {
         final int count = cart.totalQuantity.value;
@@ -92,44 +122,46 @@ class _MainPageState extends State<MainPage> {
           selectedFontSize: 12.sp,
           unselectedFontSize: 12.sp,
           elevation: 8,
-          items: <BottomNavigationBarItem>[
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.storefront_outlined),
-              activeIcon: Icon(Icons.storefront_rounded),
-              label: '首页',
-            ),
-            BottomNavigationBarItem(
-              icon: _buildBadgeIcon(
-                Icons.shopping_cart_outlined,
-                count,
-                badgeColor: AppTheme.brandGreen,
-              ),
-              activeIcon: _buildBadgeIcon(
-                Icons.shopping_cart_rounded,
-                count,
-                badgeColor: AppTheme.brandGreen,
-              ),
-              label: '购物车',
-            ),
-            BottomNavigationBarItem(
-              icon: _buildBadgeIcon(
-                Icons.support_agent_outlined,
-                unread,
-                badgeColor: const Color(0xFFFF4D4F),
-              ),
-              activeIcon: _buildBadgeIcon(
-                Icons.support_agent_rounded,
-                unread,
-                badgeColor: const Color(0xFFFF4D4F),
-              ),
-              label: '在线客服',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline_rounded),
-              activeIcon: Icon(Icons.person_rounded),
-              label: '我的',
-            ),
-          ],
+          items: AppConfig.isIntegrationBuild
+              ? _integrationItems
+              : <BottomNavigationBarItem>[
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.storefront_outlined),
+                    activeIcon: Icon(Icons.storefront_rounded),
+                    label: '首页',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: _buildBadgeIcon(
+                      Icons.shopping_cart_outlined,
+                      count,
+                      badgeColor: AppTheme.brandGreen,
+                    ),
+                    activeIcon: _buildBadgeIcon(
+                      Icons.shopping_cart_rounded,
+                      count,
+                      badgeColor: AppTheme.brandGreen,
+                    ),
+                    label: '购物车',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: _buildBadgeIcon(
+                      Icons.support_agent_outlined,
+                      unread,
+                      badgeColor: const Color(0xFFFF4D4F),
+                    ),
+                    activeIcon: _buildBadgeIcon(
+                      Icons.support_agent_rounded,
+                      unread,
+                      badgeColor: const Color(0xFFFF4D4F),
+                    ),
+                    label: '在线客服',
+                  ),
+                  const BottomNavigationBarItem(
+                    icon: Icon(Icons.person_outline_rounded),
+                    activeIcon: Icon(Icons.person_rounded),
+                    label: '我的',
+                  ),
+                ],
         );
       }),
     );
