@@ -14,7 +14,7 @@ import '../config/app_config.dart';
 /// 2. 编译期 `--dart-define` 参数（AppConfig 中的默认值）：release / profile
 ///    以及没有本地配置文件时使用。
 ///
-/// 每次启动只加载一次，后续连接与重连都复用同一份配置。
+/// 每次启动只加载一次，后续连接与重连都复用同一份配置。test
 class MqttConfig {
   /// 构造 MQTT 配置
   const MqttConfig({
